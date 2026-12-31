@@ -31,6 +31,7 @@ function fecharTexto() {
   if (campo.hidden) return false;
   campo.blur();
   campo.hidden = pronto.hidden = true;
+  scrollTo(0, 0);                                                         // o teclado do iPad pode ter empurrado a tela
   render(); ganchos.miniatura(); ganchos.paginas();
   return true;
 }

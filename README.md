@@ -5,7 +5,8 @@ Caderno digital para escrever à mão no iPad com Apple Pencil: caneta com press
 ## O que dá para fazer
 
 - **Rabiscar por cima apaga** a escrita. "Desfazer" traz de volta, e dá para desligar nas opções da caneta.
-- **Agenda** com uma folha por dia: tarefas, rotina da manhã, daily, horários e fechamento. As seções são editáveis no calendário, em "Configurar".
+- **Selecionar:** toque em uma figura, palavra ou nota para mover e mudar largura e altura pelas alças. Linhas e setas são ajustadas pelas pontas. Arrastar no vazio seleciona vários objetos de uma vez.
+- **Agenda** com uma folha por dia: tarefas, rotina da manhã, daily, horários e fechamento. As seções são editáveis no calendário, em "Configurar". No mesmo lugar, "Apagar dias vazios" limpa os dias sem nenhum conteúdo.
 - **Links:** toque no elo ao lado de uma tarefa para criar a página dela, já com nome e caminho de volta. Também funciona com qualquer escrita selecionada pelo laço e com notas adesivas. Os links continuam no PDF.
 - **Modelos de página** para engenharia de dados: tarefa, reunião, incidente, pipeline, de-para, reprocessamento, decisão, revisão da semana e arquitetura.
 - **Figuras:** formas, setas, banco, tabela, fila, bucket e outras. Segurar a caneta parada no fim do traço também endireita linhas, círculos, triângulos e retângulos.

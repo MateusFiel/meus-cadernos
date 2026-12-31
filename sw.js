@@ -1,11 +1,11 @@
 // Funciona sem internet. A CADA PUBLICAÇÃO, mude a VERSAO: é isso que faz o iPad oferecer a atualização.
-const VERSAO = '2.0.0';
+const VERSAO = '2.1.0';
 const PREFIXO = 'meus-cadernos-app-', CACHE = PREFIXO + VERSAO;
 const ARQUIVOS = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/agenda.js', './js/app.js', './js/armazenamento.js', './js/backup.js', './js/base.js', './js/editor.js', './js/entrada.js',
   './js/estante.js', './js/exportacao.js', './js/ferramentas.js', './js/figuras.js',
-  './js/modelos.js', './js/notas.js', './js/paginas.js', './js/rabisco.js', './js/tracos.js', './js/ui.js',
+  './js/modelos.js', './js/notas.js', './js/objetos.js', './js/paginas.js', './js/rabisco.js', './js/tracos.js', './js/ui.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
 ];
 

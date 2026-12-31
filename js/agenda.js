@@ -2,7 +2,7 @@
 import { $, el, uid, hoje, somarDias, paraISO, deISO, dataCurta, plural } from './base.js';
 import { AGENDA, linhasDeTarefa, naCaixa, nomeDaPagina } from './modelos.js';
 import { desenharTraco, forma } from './tracos.js';
-import { ed, ganchos, caixa, inserir, ir, irPara, medir, mudar, notaAtual, pagina, render, tocar, transformado } from './editor.js';
+import { apagarDiasVazios, diasVazios, ed, ganchos, caixa, inserir, ir, irPara, medir, mudar, notaAtual, pagina, render, tocar, transformado } from './editor.js';
 import { editarTexto, excluirNota, novaNota } from './notas.js';
 import { modelosDeFolha } from './paginas.js';
 import { abrirPop, avisar, fecharPop } from './ui.js';
@@ -33,6 +33,7 @@ export function abrirCalendario(botao) {
   const atual = pagina().kind === 'dia' ? pagina().data : hoje();
   mes = deISO(atual); mes.setDate(1);
   const corpo = el('div', { className: 'opcoes calendario' });
+  const vazios = diasVazios().length;
   const montar = () => {
     const nome = mes.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' }), dias = new Map(ed.pages.filter(p => p.kind === 'dia').map(p => [p.data, p]));
     const passo = (n, t, rot) => el('button', { className: 'redondo', textContent: t, 'aria-label': rot, onclick() { mes.setMonth(mes.getMonth() + n); montar(); } });
@@ -45,7 +46,8 @@ export function abrirCalendario(botao) {
     }
     corpo.replaceChildren(el('div', { className: 'mes' }, passo(-1, '‹', 'Mês anterior'), el('h2', { textContent: nome }), passo(1, '›', 'Próximo mês')), grade,
       el('div', { className: 'acoes' }, el('button', { className: 'principal', textContent: 'Hoje', onclick() { fecharPop(); irParaDia(hoje()); } }),
-        el('button', { className: 'suave', textContent: 'Configurar', onclick() { fecharPop(); configurar(); } })));
+        el('button', { className: 'suave', textContent: 'Configurar', onclick() { fecharPop(); configurar(); } }),
+        vazios ? el('button', { className: 'suave', textContent: `Apagar ${plural(vazios, 'dia vazio', 'dias vazios')}`, onclick() { fecharPop(); apagarDiasVazios(); } }) : null));
   };
   montar();
   abrirPop(botao, corpo, { rotulo: 'Calendário' });

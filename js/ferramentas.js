@@ -6,14 +6,15 @@ import { prefs, salvarPrefs } from './armazenamento.js';
 import { ed, soltarSelecao, recolorir, duplicarSelecao, excluirSelecao, medir } from './editor.js';
 import { abrirPop, avisar, escolha, fecharPop, posicionar } from './ui.js';
 
-const NOMES = { pen: 'Caneta', hl: 'Marca-texto', era: 'Borracha', las: 'Laço', fig: 'Figuras', nota: 'Nota adesiva' };
+const NOMES = { pen: 'Caneta', hl: 'Marca-texto', era: 'Borracha', las: 'Laço', sel: 'Selecionar', fig: 'Figuras', nota: 'Nota adesiva' };
+const SEM_OPCOES = ['las', 'sel'];                  // também são as que mantêm a seleção ao trocar
 const botoes = [...document.querySelectorAll('[data-t]')];
 
 export function desenharBarra() {
   for (const b of botoes) {
     const t = b.dataset.t, ativa = t === prefs.tool;
     b.setAttribute('aria-pressed', ativa);
-    b.setAttribute('aria-label', NOMES[t] + (ativa && t !== 'las' ? ', toque para mudar as opções' : ''));
+    b.setAttribute('aria-label', NOMES[t] + (ativa && !SEM_OPCOES.includes(t) ? ', toque para mudar as opções' : ''));
     const cor = t === 'nota' ? prefs.corNota : prefs.color[t];
     if (cor) b.style.setProperty('--cor', cor);
   }
@@ -23,7 +24,7 @@ export function desenharBarra() {
 
 export function escolherFerramenta(t) {
   prefs.tool = t;
-  if (t !== 'las') soltarSelecao();
+  if (!SEM_OPCOES.includes(t)) soltarSelecao();
   salvarPrefs(); desenharBarra();
 }
 
@@ -68,7 +69,7 @@ function opcoes(botao) {
     if (t === 'pen') partes.push(
       el('button', { className: 'chave', role: 'switch', 'aria-checked': prefs.rabisco, onclick() { mudar(() => { prefs.rabisco = !prefs.rabisco; }); } }, el('span', { textContent: 'Rabiscar por cima apaga' }), el('i')),
       el('p', { textContent: 'Segure a caneta parada no fim do traço: vira reta, círculo, triângulo ou retângulo.' }));
-    if (t === 'fig') partes.push(el('p', { textContent: 'Arraste na folha para desenhar, ou toque para o tamanho padrão.' }));
+    if (t === 'fig') partes.push(el('p', { textContent: 'Arraste na folha para desenhar, ou toque para o tamanho padrão. Depois, use Selecionar para mover e mudar o tamanho.' }));
     corpo.className = 'opcoes ' + t;
     const foco = corpo.contains(document.activeElement) && document.activeElement.getAttribute('aria-label') || '';
     corpo.replaceChildren(...partes);
@@ -81,7 +82,7 @@ function opcoes(botao) {
 
 for (const b of botoes) b.onclick = () => {
   const t = b.dataset.t;
-  if (prefs.tool === t && t !== 'las') opcoes(b); else { fecharPop(); escolherFerramenta(t); }
+  if (prefs.tool === t && !SEM_OPCOES.includes(t)) opcoes(b); else { fecharPop(); escolherFerramenta(t); }
 };
 $('bDedo').onclick = () => {
   prefs.finger = !prefs.finger;

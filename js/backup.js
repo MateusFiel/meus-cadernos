@@ -65,7 +65,7 @@ function lerPagina(p, id, alvo) {
   if (Object.keys(marcas).length) r.marcas = marcas;
   if (Object.keys(links).length) r.links = links;
   const notas = lista(p.notas, 500).filter(n => objeto(n) && /^\w{1,40}$/.test(n.id)).map(n => ({
-    id: String(n.id), x: numero(n.x, -700, W) ?? 100, y: numero(n.y, -900, H) ?? 100, w: numero(n.w, 120, 700) ?? 250, h: numero(n.h, 90, 900) ?? 210,
+    id: String(n.id), x: numero(n.x, -1400, W) ?? 100, y: numero(n.y, -1800, H) ?? 100, w: numero(n.w, 60, 1400) ?? 250, h: numero(n.h, 40, 1800) ?? 210,
     cor: cor(n.cor, CORES_NOTA[0][0]), texto: texto(n.texto, 2000), ...(alvo(n.l) && { l: alvo(n.l) }) }));
   if (notas.length) r.notas = notas;
   const ancoras = lista(p.ancoras, 500).filter(a => objeto(a) && alvo(a.l) && Array.isArray(a.b)).map(a => ({ id: uid(), b: [0, 1, 2, 3].map(i => numero(a.b[i], -5000, 5000) ?? 0), l: alvo(a.l) }));

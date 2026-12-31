@@ -3,12 +3,13 @@ import { W, H, ESPESSURAS, $, r1, limitar } from './base.js';
 import { lugarEm, naCaixa } from './modelos.js';
 import { formaFechada, pontosDaFigura } from './figuras.js';
 import { apagarRabiscado } from './rabisco.js';
+import { objetoEm } from './objetos.js';
 import { prefs, salvarPrefs } from './armazenamento.js';
 import { tinta, forma, esquecer, desenharTraco, naFolha, distancia, dentro, vincular } from './tracos.js';
 import { avisar, animar, fechouPainel } from './ui.js';
 import {
   ed, ganchos, pagina, palco, bc, lc, aplicar, limpar, render, depois, redesenhar, remendar, pararMovimento, sobrepor, enquadrar, zoomEm,
-  registrar, caixa, selecionar, soltarSelecao, assentar, notaAtual, assentarNota, excluirSelecao, desfazer, refazer, ir, cabeNaLargura,
+  registrar, selecionar, soltarSelecao, notaAtual, excluirSelecao, alcaNoPonto, naSelecao, arrastar, soltarArrasto, pegarObjeto, desfazer, refazer, ir, cabeNaLargura,
 } from './editor.js';
 import { escolherFerramenta, desenharBarra } from './ferramentas.js';
 
@@ -17,23 +18,27 @@ const agora = () => performance.now();
 const local = e => { const r = palco.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
 const naPagina = e => { const [x, y] = local(e), v = ed.view; return [(x - v.x) / v.s, (y - v.y) / v.s]; };
 const pressao = e => e.pointerType === 'pen' && e.pressure > 0 ? Math.min(1, Math.pow(e.pressure, .7) * 1.15) : .5;
+const objetoAqui = (x, y, folga = 12) => objetoEm(pagina(), x, y, folga / ed.view.s);
 const TOQUE = 8;                                  // até quantos px um toque pode tremer
 const perto = (e, [x, y], d = TOQUE) => Math.hypot(e.clientX - x, e.clientY - y) < d;
 const p2 = n => Math.round(n * 100) / 100;
 
 /* ---------- Traço em andamento ---------- */
-function comecar(e) {
+/** `leve`: dedo que só mexe no que já está selecionado, com o resto do gesto de mover a folha intacto. */
+function comecar(e, leve = false) {
   const textoAberto = ganchos.fecharTexto();
   const [x, y] = naPagina(e);
-  let tool = prefs.tool;
+  let tool = leve ? 'sel' : prefs.tool;
   if (e.buttons & 32) tool = 'era';                                  // ponta-borracha de outras canetas
-  const cur = ed.cur = { id: e.pointerId, tool, pg: pagina(), antes: pagina().strokes, por: e.pointerType, ini: [e.clientX, e.clientY], dispensa: fechouPainel(e) || textoAberto, t: agora() };
+  const cur = ed.cur = { id: e.pointerId, tool, pg: pagina(), antes: pagina().strokes, por: e.pointerType, ini: [e.clientX, e.clientY], dispensa: fechouPainel(e) || textoAberto, t: agora(), leve, selAntes: [ed.sel, ed.nota] };
   cur.alvo = lugarEm(cur.pg, x, y);
-  if (tool === 'nota') { comecarNota(cur, x, y); return; }
-  if (ed.nota) { ed.nota = null; render(); }
+  const mover = alca => { cur.move = [x, y]; cur.alca = alca; render(); sobrepor(); };
+  const alca = alcaNoPonto(x, y, e.pointerType === 'touch' ? 28 : ['sel', 'las', 'nota'].includes(tool) ? 24 : 14);
+  if (alca) { cur.alvo = null; mover(alca); return; }
+  if (tool === 'sel' || tool === 'nota') { comecarObjeto(cur, x, y, mover); return; }
   if (tool === 'las') {
-    if (ed.sel) { const b = caixa(); if (Math.hypot(x - b[2], y - b[3]) < 24 / ed.view.s) { cur.move = [x, y]; cur.escala = b; render(); sobrepor(); return; } if (x > b[0] && x < b[2] && y > b[1] && y < b[3]) { cur.move = [x, y]; render(); sobrepor(); return; } }
-    ed.sel = null; cur.poly = [[x, y]]; sobrepor();
+    if (naSelecao(x, y)) { mover(); return; }
+    ed.sel = ed.nota = null; cur.poly = [[x, y]]; render(); sobrepor();
     return;
   }
   soltarSelecao();
@@ -51,24 +56,36 @@ function comecar(e) {
   vigiar(e); pintar();
 }
 
-function comecarNota(cur, x, y) {
-  const n = notaAtual();
+/** Selecionar e Nota: tocar pega o objeto e arrastar já o move. No vazio, Selecionar abre uma caixa e Nota cria outra. */
+function comecarObjeto(cur, x, y, mover) {
   cur.ponto = [x, y];
-  if (n && Math.hypot(x - n.x - n.w, y - n.y - n.h) < 24 / ed.view.s) cur.nota = 'tamanho';
-  else if (cur.alvo?.tipo === 'nota') { cur.nota = 'mover'; cur.jaEra = ed.nota?.id === cur.alvo.id; ed.nota = { id: cur.alvo.id }; }
-  else { ed.nota = null; cur.criar = !n; }
+  const { alvo } = cur;
+  if (naSelecao(x, y, cur.leve ? 6 : 0)) { cur.jaEra = true; if (alvo?.tipo !== 'pagina') cur.alvo = null; mover(); return; }
+  const o = cur.tool === 'nota' ? alvo?.tipo === 'nota' && { nota: alvo.id } : objetoAqui(x, y);
+  if (o) { if (alvo?.tipo !== 'pagina') cur.alvo = null; pegarObjeto(o); mover(); return; }
+  cur.criar = cur.tool === 'nota' && !notaAtual();
+  ed.sel = ed.nota = null;
+  if (cur.tool === 'sel') { cur.ret = [x, y]; cur.poly = [[x, y]]; }
   render(); sobrepor();
+}
+/** Toque sem arrastar no que já estava selecionado: abre o texto da nota ou pega o objeto que está ali. */
+function tocarDeNovo(x, y, tool) {
+  const o = tool === 'nota' ? null : objetoAqui(x, y);
+  if (ed.nota && (!o || o.nota === ed.nota.id)) ganchos.tocar({ tipo: 'texto' });
+  else if (o && tool === 'sel' && !(o.set && ed.sel && ed.sel.set.size === o.set.size && [...o.set].every(s => ed.sel.set.has(s)))) { pegarObjeto(o); render(); }
 }
 
 function continuar(e) {
-  const { cur, sel } = ed;
-  if (cur.tool === 'nota') {
-    if (!cur.nota) return;
-    const [x, y] = naPagina(e), dx = x - cur.ponto[0], dy = y - cur.ponto[1];
-    Object.assign(ed.nota, cur.nota === 'mover' ? { dx, dy } : { dw: dx, dh: dy });
+  const { cur } = ed;
+  if (cur.move) {
+    if (!cur.andou && perto(e, cur.ini, cur.por === 'touch' ? TOQUE : 3)) return;
+    cur.andou = true;
+    const [x, y] = naPagina(e);
+    arrastar(x - cur.move[0], y - cur.move[1], cur.alca);
     sobrepor();
     return;
   }
+  if (cur.tool === 'nota') return;
   if (cur.fig) {
     cur.s.p = pontosDaFigura(prefs.fig, ...cur.fig, ...naPagina(e));
     pintar();
@@ -95,18 +112,8 @@ function continuar(e) {
     const [a, b] = cur.ult, n = Math.max(1, Math.ceil(Math.hypot(x - a, y - b) / cur.r));
     for (let i = 1; i <= n; i++) apagar(a + (x - a) * i / n, b + (y - b) * i / n);
     cur.ult = [x, y];
-  } else if (cur.move) {
-    if (cur.escala) {                                                 // alça do canto: aumenta ou diminui sem deformar
-      const b = cur.escala, w = b[2] - b[0] - 16, h = b[3] - b[1] - 16;
-      sel.k = limitar(1 + ((x - cur.move[0]) * w + (y - cur.move[1]) * h) / (w * w + h * h || 1), .1, 8);
-      sobrepor();
-      return;
-    }
-    sel.dx = sel.dy = 0;                                              // sempre deixa um pedaço da seleção dentro da folha
-    const b = caixa();
-    sel.dx = limitar(x - cur.move[0], 30 - b[2], W - 30 - b[0]);
-    sel.dy = limitar(y - cur.move[1], 30 - b[3], H - 30 - b[1]);
-  } else cur.poly.push([x, y]);
+  } else if (cur.ret) { const [a, b] = cur.ret; cur.poly = [[a, b], [x, b], [x, y], [a, y], [a, b]]; }
+  else cur.poly.push([x, y]);
   sobrepor();
 }
 
@@ -155,14 +162,17 @@ function terminar(e) {
   clearTimeout(c.espera);
   const toque = e && perto(e, c.ini) && (c.fig || !(c.s?.p.length > 24));
   if (toque && c.dispensa) return abortar();                              // toque que só fechou um painel
+  if (toque && c.leve && !c.andou) { abortar(); if (!c.alca && agora() - c.t < 350) tocouComDedo(e); return; }
   if (c.alvo && c.alvo.tipo !== 'nota' && ((toque && agora() - c.t < 600) || riscouCaixinha(c))) { abortar(); ganchos.tocar(c.alvo); return; }
   if (c.fig && toque) c.s.p = pontosDaFigura(prefs.fig, c.fig[0] - 75, c.fig[1] - 50, c.fig[0] + 75, c.fig[1] + 50);
   ed.cur = null;
-  if (c.tool === 'nota') {
-    if (toque) { ed.nota = ed.nota && { id: ed.nota.id }; render(); if (c.jaEra) ganchos.tocar({ tipo: 'texto' }); else if (c.criar) ganchos.tocar({ tipo: 'novaNota', x: c.ponto[0], y: c.ponto[1] }); }
-    else if (c.nota) assentarNota();
+  if (c.move) {
+    if (c.andou) { soltarArrasto(); return; }
+    render();
+    if (toque && c.jaEra) tocarDeNovo(...c.ponto, c.tool);
     return;
   }
+  if (c.tool === 'nota') { if (toque && c.criar) ganchos.tocar({ tipo: 'novaNota', x: c.ponto[0], y: c.ponto[1] }); return; }
   if (c.s) {
     let { s } = c;
     if (!c.reta && !c.fixa && c.bruto && Math.hypot(c.bruto[0] - c.x, c.bruto[1] - c.y) > .3) s.p.push(r1(c.bruto[0]), r1(c.bruto[1]), s.p.at(-1));
@@ -180,15 +190,16 @@ function terminar(e) {
   } else if (c.tool === 'era') {
     if (pagina().strokes !== c.antes) registrar(pagina().strokes, c.antes);
     sobrepor();
-  } else if (c.move) assentar();
-  else {
-    const set = new Set(pagina().strokes.filter(s => {
+  } else {
+    const pg = pagina(), set = new Set(pg.strokes.filter(s => {
       const n = s.p.length / 3;
       let k = 0;
       for (let i = 0; i < n; i++) if (dentro(c.poly, s.p[i * 3], s.p[i * 3 + 1])) k++;
       return k / n > .6;
     }));
-    if (set.size) selecionar(set, new Set((pagina().ancoras || []).filter(a => dentro(c.poly, (a.b[0] + a.b[2]) / 2, (a.b[1] + a.b[3]) / 2)).map(a => a.id)));
+    const notas = new Set((pg.notas || []).filter(n => dentro(c.poly, n.x + n.w / 2, n.y + n.h / 2)).map(n => n.id));
+    for (const s of set) if (pg.notas?.some(n => n.id === s.n) && !notas.has(s.n) && c.ret) set.delete(s);
+    if (set.size || notas.size) selecionar(set, new Set((pg.ancoras || []).filter(a => dentro(c.poly, (a.b[0] + a.b[2]) / 2, (a.b[1] + a.b[3]) / 2)).map(a => a.id)), notas);
     sobrepor();
   }
   ganchos.miniatura();
@@ -217,7 +228,8 @@ function abortar() {
   clearTimeout(c.espera);
   ed.cur = null;
   c.pg.strokes = c.antes;
-  if (c.move && ed.sel) { ed.sel.dx = ed.sel.dy = 0; ed.sel.k = 1; }
+  [ed.sel, ed.nota] = c.selAntes;
+  if (ed.sel) ed.sel.r = ed.sel.novo = null;
   if (ed.nota) ed.nota = { id: ed.nota.id };
   limpar(lc); render();
 }
@@ -283,7 +295,9 @@ function tocouComDedo(e) {
     if (!ed.book || ed.cur || gesto || document.querySelector('dialog[open]')) return;
     const fechou = ganchos.fecharTexto(), alvo = lugarEm(pagina(), x, y);
     if (fechou) return;
-    if (alvo?.tipo === 'nota') { ed.sel = null; ed.nota = { id: alvo.id }; render(); }
+    const o = prefs.tool === 'sel' && alvo?.tipo !== 'pagina' ? objetoAqui(x, y, 18) : alvo?.tipo === 'nota' && { nota: alvo.id };
+    if (o && naSelecao(x, y)) tocarDeNovo(x, y, 'sel');
+    else if (o) { pegarObjeto(o); render(); }
     else if (alvo) ganchos.tocar(alvo);
     else soltarSelecao();
   }, 140);
@@ -319,8 +333,10 @@ palco.addEventListener('pointerdown', e => {
   }
   if (e.pointerType === 'touch') {
     if (ed.cur?.por === 'pen' || agora() - canetaEm < 200) return;      // palma enquanto a caneta escreve
+    if (e.isPrimary && dedos.size && !dedos.has(e.pointerId)) { dedos.clear(); gesto = null; soltarFolha(false); }     // sobrou um dedo que o sistema não avisou que saiu
     dedos.set(e.pointerId, local(e));
     if (dedos.size === 1 && prefs.finger) { comecar(e); return; }
+    if (dedos.size === 1 && !ed.cur && $('textoNota').hidden) { const [x, y] = naPagina(e); if (alcaNoPonto(x, y, 28) || naSelecao(x, y, 6)) { comecar(e, true); return; } }
     abortar(); ancorar();
     return;
   }
@@ -334,8 +350,11 @@ palco.addEventListener('pointermove', e => {
   dedos.set(e.pointerId, local(e));
   const g = gesto, f = [...dedos.values()], c = centro(f);
   g.dx = c[0] - g.c[0]; g.dy = c[1] - g.c[1];
-  if (Math.hypot(g.dx, g.dy) > TOQUE) g.andou = true;
-  if ((!g.andou && !g.dois) || !$('textoNota').hidden) return;                // toque parado, ou palma apoiada ao escrever na nota
+  // Com o texto da nota aberto, a palma pode estar apoiada: um dedo só precisa andar mais, e não vale enquanto a caneta escreve.
+  const texto = !$('textoNota').hidden;
+  if (texto && !g.dois && agora() - canetaEm < 500) return;
+  if (Math.hypot(g.dx, g.dy) > (texto ? 24 : TOQUE)) g.andou = true;
+  if (!g.andou && !g.dois) return;
   const s = g.d && f.length > 1 ? limitar(g.v.s * abertura(f) / g.d, .25, 6) : g.v.s, k = s / g.v.s;
   if (s !== g.v.s) ed.ajuste = null;
   ed.view = { s, x: c[0] - (g.c[0] - g.v.x) * k, y: c[1] - (g.c[1] - g.v.y) * k };
@@ -364,18 +383,21 @@ function soltou(e) {
     soltarFolha(false); depois(); pararMovimento();
     return;
   }
-  ultimo = { view: g.de, ajuste: g.ajuste, at, t };
+  ultimo = t - g.t < 1000 ? { view: g.de, ajuste: g.ajuste, at, t } : null;     // gesto longo foi de propósito: a caneta logo depois não desfaz
   const passou = !g.dois && cabeNaLargura() && Math.abs(g.dx) > 80 && Math.abs(g.dx) > 2 * Math.abs(g.dy) && t - g.t < 600 && t - canetaEm > 700;
   const n = at + (g.dx < 0 ? 1 : -1);
   if (ed.movendo) pararMovimento();
   if (passou && ed.pages[n]) { soltarFolha(false); ir(n); } else soltarFolha(true);
 }
+// A caneta escrevendo dentro da nota: se a palma mexeu a folha logo antes, volta.
+$('textoNota').addEventListener('pointerdown', e => { if (e.pointerType === 'pen') { canetaEm = agora(); clearTimeout(toqueT); desfazerPalma(); } });
+$('textoNota').addEventListener('pointermove', e => { if (e.pointerType === 'pen') canetaEm = agora(); });
 palco.addEventListener('pointerup', soltou);
 palco.addEventListener('pointercancel', soltou);
 
 /* ---------- Bloqueios do Safari sobre a folha ---------- */
 for (const t of ['touchstart', 'touchmove', 'touchend']) palco.addEventListener(t, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
-for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => { if (ed.book) e.preventDefault(); }, { passive: false });
+for (const t of ['gesturestart', 'gesturechange']) document.addEventListener(t, e => e.preventDefault(), { passive: false });      // o zoom do navegador ficaria preso: a folha tem o próprio
 for (const t of ['contextmenu', 'selectstart', 'dragstart']) $('editor').addEventListener(t, e => { if (!e.target.closest?.('input, textarea')) e.preventDefault(); });
 
 /* ---------- Mouse, trackpad e teclado ---------- */
@@ -398,5 +420,5 @@ addEventListener('keydown', e => {
   else if (k === 'escape') soltarSelecao();
   else if (k === 'arrowright' && ed.pages[ed.at + 1]) ir(ed.at + 1);
   else if (k === 'arrowleft' && ed.at) ir(ed.at - 1);
-  else { const t = { p: 'pen', h: 'hl', e: 'era', l: 'las', f: 'fig', n: 'nota' }[k]; if (t) escolherFerramenta(t); }
+  else { const t = { v: 'sel', p: 'pen', h: 'hl', e: 'era', l: 'las', f: 'fig', n: 'nota' }[k]; if (t) escolherFerramenta(t); }
 });

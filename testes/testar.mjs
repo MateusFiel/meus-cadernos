@@ -43,7 +43,7 @@ for (const nome of quais) {
   const ponto = (p, tipo, x, y, o = {}) => ed(p, `
     const s=document.getElementById('palco'),r=s.getBoundingClientRect(),v=ed.view,o=arg.o;
     const X=o.tela?arg.x:arg.x*v.s+v.x+r.left,Y=o.tela?arg.y:arg.y*v.s+v.y+r.top;
-    s.dispatchEvent(new PointerEvent(arg.tipo,{bubbles:true,cancelable:true,pointerId:o.id||7,pointerType:o.por||'pen',pressure:o.pr??.5,clientX:X,clientY:Y,buttons:arg.tipo==='pointerup'?0:1,button:arg.tipo==='pointermove'?-1:0,isPrimary:true}))`, { tipo, x, y, o });
+    s.dispatchEvent(new PointerEvent(arg.tipo,{bubbles:true,cancelable:true,pointerId:o.id||7,pointerType:o.por||'pen',pressure:o.pr??.5,clientX:X,clientY:Y,buttons:arg.tipo==='pointerup'?0:1,button:arg.tipo==='pointermove'?-1:0,isPrimary:o.id!==3}))`, { tipo, x, y, o });
   const riscar = async (p, pts, o = {}) => {
     const n = pts.length;
     await ponto(p, 'pointerdown', ...pts[0], { pr: .2, ...o });
@@ -541,6 +541,101 @@ for (const nome of quais) {
     assert.equal(await ed(p, 'return m.pagina().titulo'), 'Detalhes'); await ed(p, 'm.ir(0)');
     const c = await baixar(p, () => opcoes(p, 'Caderno em PDF'), 'links.pdf'), pdf = (await fs.readFile(c.f)).toString('latin1');
     assert.equal(pdf.split('/Subtype/Link').length - 1, 2, 'ida e volta também no PDF'); assert.match(pdf, /\/Dest\[6 0 R\/Fit\]/);
+    await p.fim();
+  });
+
+  teste('zoom: a folha desce além do topo, anda com o texto da nota aberto e não trava com dedo perdido', async () => {
+    const p = await abrir(), T = { por: 'touch', tela: true }, vista = () => ed(p, 'return {...ed.view}');
+    await criar(p); await riscar(p, onda(200, 1000)); await espera(300);
+    const arrastar = async (x, a, b, o = {}) => { await ponto(p, 'pointerdown', x, a, { ...T, id: 2, ...o }); await ponto(p, 'pointermove', x, (a + b) / 2, { ...T, id: 2, ...o }); await ponto(p, 'pointermove', x, b, { ...T, id: 2, ...o }); await ponto(p, 'pointerup', x, b, { ...T, id: 2, ...o }); };
+    const v0 = await vista();
+    await arrastar(400, 400, 700); assert.equal((await vista()).y, v0.y + 300, 'desce além do topo');
+    await arrastar(400, 200, 1100); await arrastar(400, 200, 1100); const v1 = await vista(); assert.ok(v1.y < 760, 'mas não some da tela: ' + v1.y);
+    await arrastar(400, 1100, 100); await arrastar(400, 1100, 100); await arrastar(400, 1100, 100); const v2 = await vista(); assert.ok(v2.y + 1414 * v2.s > 420, 'nem por cima: ' + v2.y);
+    await p.click('#zoom'); await p.click('#zoom'); assert.ok(Math.abs((await vista()).y - v0.y) < 1, 'o botão de zoom volta ao topo');
+    await espera(300);                                                    // fora do prazo em que a caneta desfaz a palma
+    // texto da nota aberto
+    await ed(p, 'm.zoomEm(2,400,600)'); await p.click('[data-t=nota]'); await ponto(p, 'pointerdown', 500, 400, { tela: true }); await ponto(p, 'pointerup', 500, 400, { tela: true });
+    assert.ok(await p.isVisible('#textoNota')); await espera(600);
+    const v3 = await vista(), c3 = await p.locator('#textoNota').boundingBox();
+    await arrastar(60, 900, 700); await espera(80); const v4 = await vista(), c4 = await p.locator('#textoNota').boundingBox();
+    assert.equal(v4.y, v3.y - 200, 'um dedo move com o texto aberto'); assert.ok(Math.abs(c4.y - c3.y + 200) < 1, 'o campo acompanha');
+    await ponto(p, 'pointerdown', 100, 900, { ...T, id: 2 }); await ponto(p, 'pointerdown', 700, 900, { ...T, id: 3 }); await ponto(p, 'pointermove', 250, 900, { ...T, id: 2 }); await ponto(p, 'pointermove', 550, 900, { ...T, id: 3 }); await ponto(p, 'pointerup', 250, 900, { ...T, id: 2 }); await ponto(p, 'pointerup', 550, 900, { ...T, id: 3 });
+    assert.ok(Math.abs((await vista()).s - v4.s / 2) < .01, 'pinça com o texto aberto'); assert.ok(await p.isVisible('#textoNota'));
+    // palma mexe e a caneta chega na nota: volta
+    const v5 = await vista(); await espera(300);
+    await ponto(p, 'pointerdown', 60, 900, { ...T, id: 2 }); await ponto(p, 'pointermove', 60, 850, { ...T, id: 2 }); assert.notDeepEqual(await vista(), v5);
+    await p.evaluate(() => document.getElementById('textoNota').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'pen', pointerId: 9 }))); assert.deepEqual(await vista(), v5);
+    await ponto(p, 'pointerup', 60, 850, { ...T, id: 2 }); await p.click('#notaPronta'); await espera(700);
+    // arraste longo e caneta logo em seguida: foi de propósito, fica
+    await p.click('[data-t=pen]'); const v8 = await vista(); await ponto(p, 'pointerdown', 60, 900, { ...T, id: 2 }); await ponto(p, 'pointermove', 60, 850, { ...T, id: 2 }); await espera(1050); await ponto(p, 'pointermove', 60, 800, { ...T, id: 2 }); await ponto(p, 'pointerup', 60, 800, { ...T, id: 2 }); await ponto(p, 'pointerdown', 300, 500, { tela: true }); await ponto(p, 'pointerup', 300, 500, { tela: true }); assert.equal((await vista()).y, v8.y - 100); await espera(700);
+    // dedo que ficou "preso": o próximo toque volta a mover com um dedo só, sem virar pinça
+    await p.click('[data-t=pen]'); await ponto(p, 'pointerdown', 60, 1000, { ...T, id: 5 }); await espera(50);
+    const v6 = await vista(); await arrastar(60, 900, 800); const v7 = await vista(); assert.equal(v7.s, v6.s); assert.equal(v7.y, v6.y - 100);
+    await p.fim();
+  });
+
+  teste('selecionar: tocar pega figura, palavra ou nota; arrastar move; alças mudam largura e altura', async () => {
+    const p = await abrir(), notas = () => ed(p, 'return m.pagina().notas'), cx = () => ed(p, 'return ed.sel&&m.caixa().map(Math.round)');
+    const lim = s => { const x = s.p.filter((_, i) => i % 3 === 0), y = s.p.filter((_, i) => i % 3 === 1); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)].map(Math.round); };
+    await criar(p);
+    await ed(p, "const a=await import('/meus-cadernos/js/armazenamento.js');a.prefs.fig='ret'"); await p.click('[data-t=fig]'); await riscar(p, [[200, 300], [300, 380], [400, 420]]);
+    await ed(p, "const a=await import('/meus-cadernos/js/armazenamento.js');a.prefs.fig='seta'"); await riscar(p, [[500, 300], [600, 380], [700, 420]]);
+    await p.click('[data-t=pen]'); await riscar(p, onda(200, 600, 6, 6)); await riscar(p, onda(240, 600, 6, 6)); await riscar(p, onda(400, 600, 6, 6));
+    await p.click('[data-t=sel]'); assert.equal(await p.getAttribute('[data-t=sel]', 'aria-pressed'), 'true');
+    // figura: toque no meio, arraste, canto livre e lado
+    await tocar(p, 300, 360); assert.equal(await ed(p, 'return ed.sel.set.size'), 1); assert.ok(await p.isVisible('#selecao'));
+    await riscar(p, [[300, 360], [320, 380], [350, 400]]); let t = await tracos(p); assert.deepEqual(lim(t[0]), [250, 340, 450, 460], 'moveu');
+    let b = await cx(); await riscar(p, [[b[2], b[3]], [b[2] + 50, b[3] + 5], [b[2] + 100, b[3] + 10]]); t = await tracos(p);
+    let l = lim(t[0]); assert.ok(l[2] - l[0] > 290 && l[3] - l[1] < 140, 'largura muda sem a altura: ' + l); assert.equal(t[0].w, 3, 'a espessura fica');
+    b = await cx(); await riscar(p, [[(b[0] + b[2]) / 2, b[1]], [(b[0] + b[2]) / 2, b[1] - 40], [(b[0] + b[2]) / 2, b[1] - 80]]); const l2 = lim((await tracos(p))[0]); assert.ok(Math.abs(l2[1] - l[1] + 80) < 4 && l2[0] === l[0] && l2[3] === l[3], 'lado de cima: ' + l2);
+    await p.click('#bDesfazer'); assert.deepEqual(lim((await tracos(p))[0]), l);
+    // seta: puxar a ponta
+    await tocar(p, 600, 360); assert.equal(await ed(p, 'return ed.sel.pontas&&ed.sel.pontas.nome'), 'seta');
+    await riscar(p, [[700, 420], [750, 350], [800, 303]]); t = await tracos(p); assert.deepEqual([t[1].p[0], t[1].p[1], ...t[1].p.slice(-3, -1)], [500, 300, 800, 300], 'a ponta foi e encaixou na horizontal');
+    // palavra: pega as letras vizinhas e não a outra palavra
+    await tocar(p, 212, 612); assert.equal(await ed(p, 'return ed.sel.set.size'), 2);
+    await tocar(p, 700, 900); assert.equal(await cx(), null, 'tocar no vazio solta');
+    // nota: criar, mover, todas as alças, texto no segundo toque
+    await p.click('[data-t=nota]'); await tocar(p, 600, 900); await p.fill('#textoNota', 'oi'); await p.click('#notaPronta');
+    const [n0] = await notas(); await p.click('[data-t=pen]'); await riscar(p, onda(n0.x + 60, n0.y + 120, 6, 10)); const tinta0 = (await tracos(p)).at(-1); assert.equal(tinta0.n, n0.id);
+    await p.click('[data-t=sel]'); await riscar(p, [[600, 900], [560, 950], [500, 1000]]); let [n] = await notas(); assert.deepEqual([n.x - n0.x, n.y - n0.y, n.w, n.h], [-100, 100, n0.w, n0.h]); assert.equal(Math.round((await tracos(p)).at(-1).p[0] - tinta0.p[0]), -100, 'a escrita vai junto');
+    const puxar = async (x, y, dx, dy) => { const [a] = await notas(); await riscar(p, [[x(a), y(a)], [x(a) + dx / 2, y(a) + dy / 2], [x(a) + dx, y(a) + dy]]); const [d] = await notas(); return [d.x - a.x, d.y - a.y, d.w - a.w, d.h - a.h].map(Math.round); };
+    const E = a => a.x, D = a => a.x + a.w, M = a => a.x + a.w / 2, C = a => a.y, B = a => a.y + a.h, N = a => a.y + a.h / 2;
+    assert.deepEqual(await puxar(D, B, 120, 30), [0, 0, 120, 30]); assert.deepEqual(await puxar(E, C, -50, -20), [-50, -20, 50, 20]); assert.deepEqual(await puxar(D, N, -80, 0), [0, 0, -80, 0]); assert.deepEqual(await puxar(M, B, 0, -60), [0, 0, 0, -60]);
+    await tocar(p, 480, 960); assert.ok(await p.isVisible('#textoNota'), 'segundo toque abre o texto'); await p.click('#notaPronta');
+    // dedo: move a nota selecionada em qualquer ferramenta; fora dela, move a folha
+    await p.click('[data-t=pen]'); await espera(700); [n] = await notas(); await tocar(p, n.x + 80, n.y + 40, { por: 'touch', id: 2 }); await espera(250); assert.ok(await p.isVisible('#barraNota'));
+    await riscar(p, [[n.x + 80, n.y + 40], [n.x + 100, n.y], [n.x + 130, n.y - 60]], { por: 'touch', id: 2 }); const [n2] = await notas(); assert.deepEqual([Math.round(n2.x - n.x), Math.round(n2.y - n.y)], [50, -100]);
+    const y0 = await ed(p, 'return ed.view.y'); await riscar(p, [[150, 1000], [150, 950], [150, 900]], { por: 'touch', id: 2 }); assert.notEqual(await ed(p, 'return ed.view.y'), y0); assert.deepEqual((await notas())[0], n2);
+    // palma sobre a nota selecionada e caneta logo depois: a nota não sai do lugar
+    await espera(300); await ponto(p, 'pointerdown', n2.x + 60, n2.y + 60, { por: 'touch', id: 2 }); await ponto(p, 'pointermove', n2.x + 90, n2.y + 90, { por: 'touch', id: 2 }); await riscar(p, onda(200, 800, 5)); assert.deepEqual((await notas())[0], n2);
+    // caixa com nota e figuras juntas
+    await p.click('[data-t=sel]'); await tocar(p, 950, 1390); const antes = await tracos(p); await riscar(p, [[60, 180], [500, 900], [980, 1300]]);
+    assert.deepEqual(await ed(p, 'return [ed.sel.set.size,ed.sel.notas.size]'), [antes.length, 1]);
+    b = await cx(); await riscar(p, [[500, 700], [505, 720], [510, 740]]); assert.deepEqual([(await notas())[0].x - n2.x, (await notas())[0].y - n2.y].map(Math.round), [10, 40]); assert.equal(Math.round((await tracos(p))[0].p[1] - antes[0].p[1]), 40);
+    await p.click('#sDuplicar'); assert.equal((await tracos(p)).length, antes.length * 2); const [na, nb] = await notas(); assert.notEqual(na.id, nb.id); assert.ok((await tracos(p)).some(s => s.n === nb.id));
+    await p.click('#sExcluir'); assert.deepEqual([(await tracos(p)).length, (await notas()).length], [antes.length, 1]);
+    await p.waitForFunction(() => document.getElementById('salvo').textContent === 'Salvo'); const fim = [await tracos(p), await notas()]; await p.reload(); await p.waitForSelector('#editor:not([hidden])'); assert.deepEqual([await tracos(p), await notas()], fim);
+    await p.fim();
+  });
+
+  teste('agenda: apagar dias vazios poupa hoje e o que tem conteúdo; desfazer; fechar descarta o dia em branco', async () => {
+    const p = await abrir();
+    await criar(p, 'Trabalho'); await opcoes(p, 'Adicionar agenda ao caderno'); await espera(300);
+    // 6 dias passados: vazio, com marca, com escrita, com nota, vazio, apontado por outra página
+    await ed(p, `const {somarDias,hoje}=await import('/meus-cadernos/js/base.js');const d=(n,o={})=>({id:'d'+n,kind:'dia',data:somarDias(hoje(),-n),modelo:structuredClone(ed.book.agenda),strokes:[],...o});
+      const novos=[d(6),d(5,{marcas:{t0:1}}),d(4,{strokes:[{t:'pen',c:'#000000',w:3,p:[100,300,.5,200,300,.6]}]}),d(3,{notas:[{id:'n1',x:100,y:100,w:200,h:200,cor:'#FFE98A',texto:'x'}]}),d(2),d(1),{id:'lig',kind:'tarefa',titulo:'T',strokes:[],origem:{p:'d1',nome:'x'}}];
+      ed.pages.splice(1,0,...novos);ed.book.pages=ed.pages.map(q=>q.id);novos.forEach(q=>m.tocar(q));ed.at=ed.pages.length-1;m.ir(5,{animada:false})`);
+    const ids = () => ed(p, 'return ed.pages.map(q=>q.id)'), antes = await ids(); assert.equal(antes[5], 'd2');
+    await p.click('#bCalendario'); await p.click('text=Apagar 2 dias vazios');
+    assert.deepEqual(await ids(), antes.filter(i => i !== 'd6' && i !== 'd2')); assert.match(await p.textContent('#toast'), /2 dias vazios apagados/);
+    await p.click('#toast button'); assert.deepEqual(await ids(), antes, 'desfazer devolve na mesma ordem');
+    await opcoes(p, 'Apagar dias vazios'); await p.waitForFunction(() => document.getElementById('salvo').textContent === 'Salvo');
+    assert.deepEqual((await banco(p)).b[0].pages, antes.filter(i => i !== 'd6' && i !== 'd2'));
+    await p.click('#bCalendario'); assert.equal(await p.locator('text=/Apagar .* vazio/').count(), 0, 'sem vazios, sem botão'); await p.keyboard.press('Escape');
+    const n = (await ids()).length; await ed(p, "const a=await import('/meus-cadernos/js/agenda.js');a.irParaDia('2031-05-05')"); assert.equal((await ids()).length, n + 1);
+    await voltar(p); assert.equal((await banco(p)).b[0].pages.length, n, 'o dia em branco não fica');
     await p.fim();
   });
 

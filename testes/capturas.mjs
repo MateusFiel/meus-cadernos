@@ -52,6 +52,13 @@ async function tela([w, h], tema) {
     m.mudar({ strokes: Object.keys(FIGURAS).map((n, i) => ({ t: 'pen', c: i % 2 ? '#1F3FD1' : '#17181C', w: 5, p: pontosDaFigura(n, 70 + (i % 4) * 225, 230 + Math.floor(i / 4) * 160, 220 + (i % 4) * 225, 340 + Math.floor(i / 4) * 160) })) }); m.render();
   });
   await p.click('[data-t=nota]'); await p.click('#palco', { position: { x: w / 2, y: h * .6 } }); await pausa(); await foto('g-nota');
+  // Selecionar: nota, figura, seta e dias vazios
+  await p.click('#notaPronta'); await p.click('[data-t=sel]');
+  const pegar = (x, y) => p.evaluate(async ([x, y]) => { const m = await import('/meus-cadernos/js/editor.js'), { objetoEm } = await import('/meus-cadernos/js/objetos.js'); m.pegarObjeto(objetoEm(m.pagina(), x, y, 12)); m.render(); }, [x, y]);
+  await p.evaluate(async () => { const m = await import('/meus-cadernos/js/editor.js'), n = m.pagina().notas[0]; m.selecionar(new Set(), new Set(), new Set([n.id])); m.render(); }); await pausa(); await foto('h-nota-selecionada');
+  await pegar(145, 445); await pausa(); await foto('i-figura-selecionada'); await pegar(370, 285); await pausa(); await foto('j-seta-selecionada');
+  await p.evaluate(async () => { const m = await import('/meus-cadernos/js/editor.js'); for (let i = 1; i < 4; i++) m.ed.pages.push({ id: 'v' + i, kind: 'dia', data: '2026-01-0' + i, modelo: structuredClone(m.ed.book.agenda), strokes: [] }); });
+  await p.click('#bCalendario'); await pausa(); await foto('k-dias-vazios');
   await p.close();
 }
 async function modelos() {                                                 // todos os modelos em tamanho real

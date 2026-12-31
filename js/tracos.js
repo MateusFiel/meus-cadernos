@@ -45,6 +45,8 @@ function plano(path, p) {
   if (n > 1) path.lineTo(p[n * 3 - 3], p[n * 3 - 2]);
 }
 
+/** Espaço que a espessura ocupa em volta da linha. */
+export const margem = s => (s.t === 'pen' ? raio(s.w, 1) : s.w / 2) + 1;
 /** Caminho e limites de um traço, guardados enquanto o traço existir. */
 export function forma(s) {
   let g = formas.get(s);
@@ -56,7 +58,7 @@ export function forma(s) {
     x0 = Math.min(x0, p[i]); x1 = Math.max(x1, p[i]);
     y0 = Math.min(y0, p[i + 1]); y1 = Math.max(y1, p[i + 1]);
   }
-  const m = (s.t === 'pen' ? raio(s.w, 1) : s.w / 2) + 1;
+  const m = margem(s);
   g = { path, b: [x0 - m, y0 - m, x1 + m, y1 + m] };
   formas.set(s, g);
   return g;
@@ -81,8 +83,8 @@ export function naFolha(c, fn) {
 // O marca-texto fica sempre abaixo da tinta.
 export function tintas(c, tracos) { for (const t of ['hl', 'pen']) for (const s of tracos) if (s.t === t) desenharTraco(c, s); }
 
-/** Folha completa: tela, miniaturas e exportação. `clip` limita a área; `sem` e `semNota` escondem o que está sendo arrastado. */
-export function desenharFolha(c, pg, { clip, sem, semNota, limpo } = {}) {
+/** Folha completa: tela, miniaturas e exportação. `clip` limita a área; `sem` (traços) e `semNotas` (ids) escondem o que está sendo arrastado. */
+export function desenharFolha(c, pg, { clip, sem, semNotas, limpo } = {}) {
   naFolha(c, () => {
     c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
     desenharPapel(c, pg, limpo);
@@ -94,7 +96,7 @@ export function desenharFolha(c, pg, { clip, sem, semNota, limpo } = {}) {
       (!s.n ? soltos : nas.get(s.n) || topo).push(s);
     }
     tintas(c, soltos);
-    for (const n of pg.notas || []) if (n.id !== semNota) { desenharNota(c, n); tintas(c, nas.get(n.id)); }
+    for (const n of pg.notas || []) if (!semNotas?.has(n.id)) { desenharNota(c, n); tintas(c, nas.get(n.id)); }
     tintas(c, topo);
     for (const a of pg.ancoras || []) desenharAncora(c, a);
   });

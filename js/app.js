@@ -1,7 +1,7 @@
 // Início do app, menu do editor, instalação e atualizações.
 import { $, el } from './base.js';
 import { abrir as abrirBanco, lerCadernos, limparOrfas, pedirPersistencia, local, prefs, salvarPrefs } from './armazenamento.js';
-import { ed, ganchos, pagina, salvar, desfazer, refazer, alternarAjuste, limparPagina } from './editor.js';
+import { ed, ganchos, pagina, salvar, desfazer, refazer, alternarAjuste, apagarDiasVazios, limparPagina } from './editor.js';
 import './entrada.js';
 import { desenharBarra, trocarPosicao } from './ferramentas.js';
 import { escolherTipo } from './paginas.js';
@@ -27,7 +27,7 @@ $('bOpcoes').onclick = () => {
     ['limpar', 'Limpar página', limparPagina],
     null,
     ['barra', prefs.barra === 'cima' ? 'Ferramentas embaixo' : 'Ferramentas em cima', trocarPosicao],
-    ...(ed.book.agenda ? [] : [['calendario', 'Adicionar agenda ao caderno', adicionarAgenda]]),
+    ...(ed.book.agenda ? [['calendario', 'Apagar dias vazios', apagarDiasVazios]] : [['calendario', 'Adicionar agenda ao caderno', adicionarAgenda]]),
     ['caderno', 'Nome e capa', () => editar(ed.book)],
   ]);
 };
