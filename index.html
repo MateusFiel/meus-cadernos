@@ -51,6 +51,11 @@
 <symbol id="i-barra" viewBox="0 0 24 24"><rect x="4" y="4.500" width="16" height="15" rx="2.500"/><rect x="7.500" y="14" width="9" height="2.500" rx="1.250"/></symbol>
 <symbol id="i-caderno" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2.500"/><path d="M8.500 4v16M12 8.500h4"/></symbol>
 <symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 4.500l8.500 14.500h-17z"/><path d="M12 10v4M12 16.500h.01"/></symbol>
+<symbol id="i-figuras" viewBox="0 0 24 24"><rect x="4" y="11" width="9" height="9" rx="1.500"/><circle cx="15.500" cy="8.500" r="4.700"/></symbol>
+<symbol id="i-nota" viewBox="0 0 24 24"><path d="M6.500 4.500h11a2 2 0 012 2V14l-5.500 5.500H6.500a2 2 0 01-2-2v-11a2 2 0 012-2z"/><path d="M19.500 14H16a2 2 0 00-2 2v3.500M8 9h8M8 12.500h4"/></symbol>
+<symbol id="i-calendario" viewBox="0 0 24 24"><rect x="4" y="5.500" width="16" height="14.500" rx="2.500"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4"/><path stroke-width="2.600" d="M8.500 13.500h.01M12 13.500h.01M15.500 13.500h.01M8.500 16.800h.01M12 16.800h.01"/></symbol>
+<symbol id="i-elo" viewBox="0 0 24 24"><path d="M10 14a4 4 0 005.700 0l3-3A4 4 0 0013 5.300l-1 1"/><path d="M14 10a4 4 0 00-5.700 0l-3 3a4 4 0 005.700 5.700l1-1"/></symbol>
+<symbol id="i-texto" viewBox="0 0 24 24"><path d="M5.500 7V5h13v2M12 5v14M9.500 19h5"/></symbol>
 <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/></symbol>
 </defs></svg>
 
@@ -93,6 +98,7 @@
     <button id="bDesfazer" aria-label="Desfazer"><svg class="i" aria-hidden="true"><use href="#i-desfazer"/></svg></button>
     <button id="bRefazer" aria-label="Refazer"><svg class="i" aria-hidden="true"><use href="#i-refazer"/></svg></button>
     <i class="risca"></i>
+    <button id="bCalendario" aria-label="Calendário da agenda" hidden><svg class="i" aria-hidden="true"><use href="#i-calendario"/></svg></button>
     <button id="bMais" aria-label="Nova página"><svg class="i" aria-hidden="true"><use href="#i-mais"/></svg></button>
     <button id="bPaginas" aria-label="Páginas" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-paginas"/></svg></button>
     <button id="bOpcoes" aria-label="Mais opções"><svg class="i" aria-hidden="true"><use href="#i-opcoes"/></svg></button>
@@ -103,6 +109,8 @@
     <button data-t="hl"><svg class="i" aria-hidden="true"><use href="#i-marca"/></svg></button>
     <button data-t="era"><svg class="i" aria-hidden="true"><use href="#i-borracha"/></svg></button>
     <button data-t="las"><svg class="i" aria-hidden="true"><use href="#i-laco"/></svg></button>
+    <button data-t="fig"><svg class="i" aria-hidden="true"><use href="#i-figuras"/></svg></button>
+    <button data-t="nota"><svg class="i" aria-hidden="true"><use href="#i-nota"/></svg></button>
     <i class="risca"></i>
     <button id="bDedo" aria-label="Desenhar com o dedo"><svg class="i" aria-hidden="true"><use href="#i-dedo"/></svg></button>
   </div>
@@ -115,20 +123,33 @@
     <button id="zoom" title="Ajustar à largura ou mostrar a folha inteira" aria-label="Ajustar zoom">100%</button>
   </div>
 
-  <div id="selecao" class="pilula" hidden>
-    <button id="sDuplicar"><svg class="i" aria-hidden="true"><use href="#i-copiar"/></svg>Duplicar</button>
-    <button id="sCor"><svg class="i" aria-hidden="true"><use href="#i-gota"/></svg>Cor</button>
-    <button id="sExcluir" class="perigo"><svg class="i" aria-hidden="true"><use href="#i-lixeira"/></svg>Excluir</button>
+  <div id="selecao" class="pilula acoesDaFolha" hidden>
+    <button id="sDuplicar" aria-label="Duplicar"><svg class="i" aria-hidden="true"><use href="#i-copiar"/></svg><span>Duplicar</span></button>
+    <button id="sPagina" aria-label="Criar página ligada"><svg class="i" aria-hidden="true"><use href="#i-elo"/></svg><span>Página</span></button>
+    <button id="sCor" aria-label="Cor"><svg class="i" aria-hidden="true"><use href="#i-gota"/></svg><span>Cor</span></button>
+    <button id="sExcluir" aria-label="Excluir" class="perigo"><svg class="i" aria-hidden="true"><use href="#i-lixeira"/></svg><span>Excluir</span></button>
   </div>
+
+  <div id="barraNota" class="pilula acoesDaFolha" hidden>
+    <button id="nTexto" aria-label="Texto"><svg class="i" aria-hidden="true"><use href="#i-texto"/></svg><span>Texto</span></button>
+    <button id="nPagina" aria-label="Página ligada"><svg class="i" aria-hidden="true"><use href="#i-elo"/></svg><span>Página</span></button>
+    <button id="nCor" aria-label="Cor da nota"><svg class="i" aria-hidden="true"><use href="#i-gota"/></svg><span>Cor</span></button>
+    <button id="nExcluir" aria-label="Excluir nota" class="perigo"><svg class="i" aria-hidden="true"><use href="#i-lixeira"/></svg><span>Excluir</span></button>
+  </div>
+  <textarea id="textoNota" aria-label="Texto da nota" placeholder="Escreva com a Pencil ou digite" maxlength="2000" hidden></textarea>
+  <button id="notaPronta" class="principal" hidden>Pronto</button>
 
   <aside id="painel" aria-label="Páginas" hidden>
     <header><div><b>Páginas</b><small id="nPaginas"></small></div><button id="fecharPainel" class="redondo" aria-label="Fechar painel"><svg class="i" aria-hidden="true"><use href="#i-fechar"/></svg></button></header>
+    <div id="modoPainel"></div>
     <div id="miniaturas" role="list"></div>
+    <div id="indiceBloco" hidden><input id="buscaPagina" type="search" placeholder="Buscar" aria-label="Buscar por nome ou texto das notas" autocomplete="off" autocorrect="off" spellcheck="false"><div id="indice"></div></div>
   </aside>
 </main>
 
 <dialog id="dlg" aria-labelledby="dTitulo">
   <h2 id="dTitulo"></h2>
+  <div id="dQual"></div>
   <div class="colunas">
     <div id="dPrevia" aria-hidden="true"></div>
     <div class="campos">
@@ -137,9 +158,33 @@
       <h3>Cor da capa</h3><div id="dCores"></div>
       <h3>Estampa</h3><div id="dEstampas"></div>
       <div id="dTiposBloco"><h3>Primeira página</h3><div id="dTipos"></div></div>
+      <p id="dAgendaBloco" hidden>Uma folha por dia, com tarefas, rotina da manhã, daily, horários e fechamento. Só os dias que você usar viram página. Dá para mudar as seções no calendário, em Configurar.</p>
     </div>
   </div>
   <div class="fim"><button id="dCancelar">Cancelar</button><button id="dSalvar" class="principal">Salvar</button></div>
+</dialog>
+<dialog id="dlgPagina" aria-labelledby="pTitulo">
+  <h2 id="pTitulo"></h2>
+  <canvas id="pLetra" width="1040" height="120" aria-hidden="true"></canvas>
+  <label for="pNome">Nome da página</label>
+  <input id="pNome" class="campoTexto" maxlength="80" autocomplete="off" enterkeyhint="done">
+  <h3>Como ela começa</h3><div id="pTipos"></div>
+  <div class="fim"><button id="pCancelar">Cancelar</button><button id="pCriar" class="principal">Criar página</button></div>
+</dialog>
+<dialog id="dlgNome" aria-labelledby="nomeTitulo">
+  <h2 id="nomeTitulo">Nome da página</h2>
+  <input id="nomeCampo" class="campoTexto" maxlength="80" autocomplete="off" aria-labelledby="nomeTitulo" placeholder="Do que se trata?" enterkeyhint="done">
+  <div class="fim"><button id="nomeCancelar">Cancelar</button><button id="nomeSalvar" class="principal">Salvar</button></div>
+</dialog>
+<dialog id="dlgAgenda" aria-labelledby="aTitulo">
+  <h2 id="aTitulo">Configurar agenda</h2>
+  <label for="aRotina">Rotina da manhã: um item por linha, até 8</label><textarea id="aRotina" class="campoTexto" rows="7"></textarea>
+  <label for="aFecho">Fechamento do dia: um item por linha, até 6</label><textarea id="aFecho" class="campoTexto" rows="4"></textarea>
+  <label class="opcao"><input id="aDaily" type="checkbox"> Mostrar daily: ontem, hoje e bloqueios</label>
+  <label class="opcao"><input id="aHorarios" type="checkbox"> Mostrar horários</label>
+  <label class="opcao">O dia começa às <select id="aInicio"><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option></select> h</label>
+  <p>Vale para hoje e para os próximos dias. Apague todos os itens de uma lista para tirar a seção.</p>
+  <div class="fim"><button id="aCancelar">Cancelar</button><button id="aSalvar" class="principal">Salvar</button></div>
 </dialog>
 <dialog id="mensagem" aria-labelledby="mTitulo"></dialog>
 

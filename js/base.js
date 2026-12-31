@@ -12,7 +12,9 @@ export const CORES = {
     ['#7B2CBF', 'roxo'], ['#F4801F', 'laranja'], ['#E0458B', 'rosa'], ['#7A7F8C', 'cinza']],
   hl: [['#FFD400', 'amarelo'], ['#7EE05A', 'verde'], ['#FF8AC2', 'rosa'], ['#6CC7FF', 'azul'], ['#FFB066', 'laranja'], ['#C3A2FF', 'lilás']],
 };
-export const ESPESSURAS = { pen: [2.5, 4.5, 9], hl: [18, 28, 44], era: [10, 24, 50] };
+CORES.fig = CORES.pen;
+export const ESPESSURAS = { pen: [2.5, 4.5, 9], hl: [18, 28, 44], era: [10, 24, 50], fig: [3, 5, 9] };
+export const CORES_NOTA = [['#FFE98A', 'amarela'], ['#FFC9DC', 'rosa'], ['#BFE3FF', 'azul'], ['#C9F0C4', 'verde'], ['#E2D3FF', 'lilás'], ['#FFD5AE', 'laranja']];
 
 export const $ = id => document.getElementById(id);
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -53,3 +55,12 @@ export function quando(t) {
   const ano = d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' };
   return d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', ...ano });
 }
+
+/* ---------- Datas da agenda, sempre no horário do aparelho ---------- */
+const dois = n => String(n).padStart(2, '0');
+export const paraISO = d => `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`;
+export const deISO = s => { const [a, m, d] = s.split('-').map(Number); return new Date(a, m - 1, d); };
+export const hoje = () => paraISO(new Date());
+export const somarDias = (iso, n) => { const d = deISO(iso); d.setDate(d.getDate() + n); return paraISO(d); };
+export const dataValida = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && paraISO(deISO(s)) === s;
+export const dataCurta = iso => deISO(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '');

@@ -5,6 +5,7 @@ import { ed, ganchos, pagina, salvar, desfazer, refazer, alternarAjuste, limparP
 import './entrada.js';
 import { desenharBarra, trocarPosicao } from './ferramentas.js';
 import { escolherTipo } from './paginas.js';
+import { adicionarAgenda, nomearPagina } from './agenda.js';
 import { exportarPDF, exportarPNG } from './exportacao.js';
 import { salvarCopia } from './backup.js';
 import { abrir, buscarLivro, definirLivros, editar, mostrar, mostrarErro, voltar } from './estante.js';
@@ -22,11 +23,12 @@ $('bOpcoes').onclick = () => {
     ['pdf', 'Esta página em PDF', () => exportarPDF([pagina()], `${nome} - página ${n}`)],
     ['imagem', 'Esta página em imagem', () => exportarPNG(pagina(), `${nome} - página ${n}`)],
     null,
-    ['folha', 'Trocar tipo da página', () => escolherTipo($('bOpcoes'))],
+    ...(pagina().kind === 'dia' ? [] : [['lapis', 'Nome da página', () => nomearPagina()], ['folha', 'Trocar tipo da página', () => escolherTipo($('bOpcoes'))]]),
     ['limpar', 'Limpar página', limparPagina],
     null,
     ['barra', prefs.barra === 'cima' ? 'Ferramentas embaixo' : 'Ferramentas em cima', trocarPosicao],
-    ['lapis', 'Nome e capa', () => editar(ed.book)],
+    ...(ed.book.agenda ? [] : [['calendario', 'Adicionar agenda ao caderno', adicionarAgenda]]),
+    ['caderno', 'Nome e capa', () => editar(ed.book)],
   ]);
 };
 ganchos.salvarCopia = () => salvarCopia(ed.book, ed.pages);

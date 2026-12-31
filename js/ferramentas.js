@@ -1,10 +1,12 @@
 // Barra de ferramentas e o painel de cor e espessura.
-import { CORES, $, el, icone } from './base.js';
+import { CORES, CORES_NOTA, $, el, icone } from './base.js';
+import { FIGURAS, pontosDaFigura } from './figuras.js';
+import { desenharTraco } from './tracos.js';
 import { prefs, salvarPrefs } from './armazenamento.js';
 import { ed, soltarSelecao, recolorir, duplicarSelecao, excluirSelecao, medir } from './editor.js';
 import { abrirPop, avisar, escolha, fecharPop, posicionar } from './ui.js';
 
-const NOMES = { pen: 'Caneta', hl: 'Marca-texto', era: 'Borracha', las: 'Laço' };
+const NOMES = { pen: 'Caneta', hl: 'Marca-texto', era: 'Borracha', las: 'Laço', fig: 'Figuras', nota: 'Nota adesiva' };
 const botoes = [...document.querySelectorAll('[data-t]')];
 
 export function desenharBarra() {
@@ -12,7 +14,8 @@ export function desenharBarra() {
     const t = b.dataset.t, ativa = t === prefs.tool;
     b.setAttribute('aria-pressed', ativa);
     b.setAttribute('aria-label', NOMES[t] + (ativa && t !== 'las' ? ', toque para mudar as opções' : ''));
-    if (prefs.color[t]) b.style.setProperty('--cor', prefs.color[t]);
+    const cor = t === 'nota' ? prefs.corNota : prefs.color[t];
+    if (cor) b.style.setProperty('--cor', cor);
   }
   $('bDedo').setAttribute('aria-pressed', prefs.finger);
   $('editor').dataset.barra = prefs.barra;
@@ -25,13 +28,24 @@ export function escolherFerramenta(t) {
 }
 
 /** Grade de cores com a opção de cor personalizada. */
-function gradeCores(lista, atual, extra, aoEscolher, aoPersonalizar) {
+export function gradeCores(lista, atual, extra, aoEscolher, aoPersonalizar) {
   const itens = lista.map(([valor, nome]) => ({ valor, nome: 'Cor ' + nome, conteudo: [], '--c': valor }));
   if (extra && !lista.some(([c]) => c.toLowerCase() === extra.toLowerCase())) itens.push({ valor: extra, nome: 'Cor personalizada', conteudo: [], '--c': extra });
   const g = escolha('Cor', 'cores', itens, atual, aoEscolher);
   const campo = el('input', { type: 'color', 'aria-label': 'Escolher outra cor', value: /^#[0-9a-f]{6}$/i.test(atual || '') ? atual : '#1f6feb' });
   campo.addEventListener('change', () => aoPersonalizar(campo.value));
   g.append(el('label', { className: 'outra' }, icone('mais'), campo));
+  return g;
+}
+
+/** Grade de figuras; cada amostra é desenhada pela mesma função que risca na folha. */
+function gradeFiguras(aoEscolher) {
+  const g = escolha('Figura', 'figuras', Object.entries(FIGURAS).map(([valor, [nome]]) => ({ valor, nome, title: nome, conteudo: [el('canvas', { width: 80, height: 60 }), el('small', { textContent: nome })] })), prefs.fig, aoEscolher);
+  const cor = getComputedStyle(document.body).color;
+  [...g.querySelectorAll('canvas')].forEach((cv, i) => {
+    const nome = Object.keys(FIGURAS)[i], alto = nome === 'linha' || nome === 'seta' || nome === 'dupla';
+    desenharTraco(cv.getContext('2d'), { t: 'pen', c: cor, w: 7, p: pontosDaFigura(nome, alto ? 12 : 14, alto ? 46 : 8, alto ? 68 : 66, alto ? 14 : 52) });
+  });
   return g;
 }
 
@@ -42,14 +56,21 @@ function opcoes(botao) {
     const partes = [el('h2', { textContent: NOMES[t] })];
     if (CORES[t]) partes.push(gradeCores(CORES[t], prefs.color[t], prefs.custom[t],
       c => mudar(() => { prefs.color[t] = c; }), c => mudar(() => { prefs.color[t] = prefs.custom[t] = c; })));
+    if (t === 'fig') partes.splice(1, 0, gradeFiguras(v => mudar(() => { prefs.fig = v; })));
+    if (t === 'nota') partes.push(escolha('Cor da nota', 'cores', CORES_NOTA.map(([valor, nome]) => ({ valor, nome: 'Nota ' + nome, conteudo: [], '--c': valor })), prefs.corNota, v => mudar(() => { prefs.corNota = v; })),
+      escolha('Ao criar a nota', 'segmentos', [{ valor: true, nome: 'Vira texto' }, { valor: false, nome: 'À mão' }], prefs.notaTexto, v => mudar(() => { prefs.notaTexto = v; })),
+      el('p', { textContent: prefs.notaTexto ? 'Escreva na nota com a Pencil e o iPad converte em texto. Precisa do Escrita à Mão ligado em Ajustes > Apple Pencil.' : 'O que você escrever sobre a nota fica preso nela e se move junto.' }));
     if (t === 'era') partes.push(escolha('Modo da borracha', 'segmentos',
       [{ valor: false, nome: 'Traço inteiro' }, { valor: true, nome: 'Só onde passa' }], prefs.part, v => mudar(() => { prefs.part = v; })));
-    partes.push(escolha('Espessura', 'espessuras', ['Fina', 'Média', 'Grossa'].map((nome, i) => ({
-      valor: i, nome, conteudo: [el('span', { className: t === 'era' ? 'bola' : 'risco', '--d': { pen: [3, 6, 11], hl: [10, 16, 24], era: [12, 20, 32] }[t][i] + 'px', '--c': prefs.color[t] || 'transparent' }), el('small', { textContent: nome })],
+    if (prefs.size[t] !== undefined) partes.push(escolha('Espessura', 'espessuras', ['Fina', 'Média', 'Grossa'].map((nome, i) => ({
+      valor: i, nome, conteudo: [el('span', { className: t === 'era' ? 'bola' : 'risco', '--d': { fig: [3, 5, 9], pen: [3, 6, 11], hl: [10, 16, 24], era: [12, 20, 32] }[t][i] + 'px', '--c': prefs.color[t] || 'transparent' }), el('small', { textContent: nome })],
     })), prefs.size[t], v => mudar(() => { prefs.size[t] = v; })));
-    if (t === 'pen') partes.push(el('p', { textContent: 'Segure a caneta parada no fim do traço para fazer uma linha reta.' }));
+    if (t === 'pen') partes.push(
+      el('button', { className: 'chave', role: 'switch', 'aria-checked': prefs.rabisco, onclick() { mudar(() => { prefs.rabisco = !prefs.rabisco; }); } }, el('span', { textContent: 'Rabiscar por cima apaga' }), el('i')),
+      el('p', { textContent: 'Segure a caneta parada no fim do traço: vira reta, círculo, triângulo ou retângulo.' }));
+    if (t === 'fig') partes.push(el('p', { textContent: 'Arraste na folha para desenhar, ou toque para o tamanho padrão.' }));
     corpo.className = 'opcoes ' + t;
-    const foco = corpo.contains(document.activeElement) && document.activeElement.getAttribute('aria-label');
+    const foco = corpo.contains(document.activeElement) && document.activeElement.getAttribute('aria-label') || '';
     corpo.replaceChildren(...partes);
     if (foco) [...corpo.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === foco)?.focus({ preventScroll: true });
     posicionar();

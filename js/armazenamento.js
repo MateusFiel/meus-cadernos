@@ -96,7 +96,8 @@ export const local = {
 };
 
 const PADRAO = {
-  tool: 'pen', color: { pen: '#1F3FD1', hl: '#FFD400' }, custom: {}, size: { pen: 1, hl: 1, era: 1 },
+  tool: 'pen', color: { pen: '#1F3FD1', hl: '#FFD400', fig: '#17181C' }, custom: {}, size: { pen: 1, hl: 1, era: 1, fig: 0 },
+  fig: 'ret', corNota: '#FFE98A', notaTexto: true, rabisco: true,
   part: false, finger: true, pen: false, barra: 'cima', book: null,
 };
 const salvas = local.ler('prefs') || {};

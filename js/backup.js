@@ -1,5 +1,6 @@
 // Backup local em JSON, compatível com o do protótipo.
-import { TIPOS, CAPAS, ESTAMPAS, uid, limitar } from './base.js';
+import { W, H, CAPAS, CORES_NOTA, ESTAMPAS, uid, limitar, dataValida } from './base.js';
+import { AGENDA, tipoValido } from './modelos.js';
 import { gravar, lerPaginas, local } from './armazenamento.js';
 import { entregar } from './exportacao.js';
 
@@ -38,7 +39,38 @@ function lerTraco(s) {
     const x = numero(s.p[i], -5000, 5000), y = numero(s.p[i + 1], -5000, 5000), pr = numero(s.p[i + 2], 0, 1);
     if (x !== null && y !== null) p.push(x, y, pr ?? .5);
   }
-  return p.length ? { t: s.t, c: cor(s.c, '#17181C'), w: numero(s.w, .5, 200) ?? 4.5, p } : null;
+  if (!p.length) return null;
+  const r = { t: s.t, c: cor(s.c, '#17181C'), w: numero(s.w, .5, 200) ?? 4.5, p };
+  if (typeof s.n === 'string' && /^\w{1,40}$/.test(s.n)) r.n = s.n;
+  return r;
+}
+
+const objeto = v => v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+const texto = (v, max) => typeof v === 'string' ? v.slice(0, max) : '';
+const lista = (v, max) => Array.isArray(v) ? v.slice(0, max) : [];
+const chaves = (v, fn) => { const r = {}; for (const [k, x] of Object.entries(objeto(v) || {})) if (/^[a-z]\d{1,2}$/.test(k)) { const y = fn(x); if (y) r[k] = y; } return r; };
+function lerAgenda(v) {
+  if (!objeto(v)) return null;
+  const nomes = (a, max) => lista(a, max).map(t => texto(t, 60).trim()).filter(Boolean);
+  return { rotina: nomes(v.rotina, 8), fecho: nomes(v.fecho, 6), daily: v.daily !== false, horarios: v.horarios !== false, inicio: Math.round(numero(v.inicio, 0, 13) ?? AGENDA.inicio) };
+}
+/** Página nova só com o que é conhecido. `alvo` troca o id antigo de um link pelo novo. */
+function lerPagina(p, id, alvo) {
+  const dia = p.kind === 'dia';
+  const r = { id, kind: typeof p.kind === 'string' && tipoValido(p.kind) && (!dia || dataValida(p.data)) ? p.kind : dia ? 'ruled' : 'blank', strokes: p.strokes.map(lerTraco).filter(Boolean) };
+  if (r.kind === 'dia') { r.data = p.data; r.modelo = lerAgenda(p.modelo) || structuredClone(AGENDA); }
+  if (texto(p.titulo, 120).trim()) r.titulo = texto(p.titulo, 120).trim();
+  if (objeto(p.origem) && alvo(p.origem.p)) r.origem = { p: alvo(p.origem.p), nome: texto(p.origem.nome, 24) };
+  const marcas = chaves(p.marcas, v => v === 1 || v === 2 ? v : 0), links = chaves(p.links, alvo);
+  if (Object.keys(marcas).length) r.marcas = marcas;
+  if (Object.keys(links).length) r.links = links;
+  const notas = lista(p.notas, 500).filter(n => objeto(n) && /^\w{1,40}$/.test(n.id)).map(n => ({
+    id: String(n.id), x: numero(n.x, -700, W) ?? 100, y: numero(n.y, -900, H) ?? 100, w: numero(n.w, 120, 700) ?? 250, h: numero(n.h, 90, 900) ?? 210,
+    cor: cor(n.cor, CORES_NOTA[0][0]), texto: texto(n.texto, 2000), ...(alvo(n.l) && { l: alvo(n.l) }) }));
+  if (notas.length) r.notas = notas;
+  const ancoras = lista(p.ancoras, 500).filter(a => objeto(a) && alvo(a.l) && Array.isArray(a.b)).map(a => ({ id: uid(), b: [0, 1, 2, 3].map(i => numero(a.b[i], -5000, 5000) ?? 0), l: alvo(a.l) }));
+  if (ancoras.length) r.ancoras = ancoras;
+  return r;
 }
 
 /** Converte o conteúdo do arquivo em cadernos e páginas novos, com ids novos. Lança erro se não for um backup. */
@@ -48,14 +80,8 @@ export function interpretar(d, nomes = []) {
   for (const p of d.pages) if (p && typeof p === 'object' && typeof p.id === 'string' && Array.isArray(p.strokes)) origem.set(p.id, p);
   for (const b of d.books) {
     if (!b || typeof b !== 'object' || !Array.isArray(b.pages)) continue;
-    const ids = [];
-    for (const antigo of b.pages) {
-      const p = origem.get(antigo);
-      if (!p) continue;
-      const id = uid();
-      pages.push({ id, kind: Object.hasOwn(TIPOS, p.kind) ? p.kind : 'blank', strokes: p.strokes.map(lerTraco).filter(Boolean) });
-      ids.push(id);
-    }
+    const pares = b.pages.filter(a => origem.has(a)).map(a => [a, uid()]), novos = new Map(pares), ids = pares.map(([, id]) => id);
+    for (const [antigo, id] of pares) pages.push(lerPagina(origem.get(antigo), id, v => novos.get(v)));
     if (!ids.length) continue;
     let name = (typeof b.name === 'string' && b.name.trim().slice(0, 100)) || 'Sem nome';
     if (usados.has(name)) {
@@ -65,8 +91,9 @@ export function interpretar(d, nomes = []) {
     }
     usados.add(name);
     const updated = numero(b.updated, 0, Date.now()) ?? Date.now();
+    const agenda = lerAgenda(b.agenda);
     books.push({
-      id: uid(), name, color: cor(b.color, CAPAS[4][0]), pattern: Object.hasOwn(ESTAMPAS, b.pattern) ? b.pattern : 'lisa',
+      ...(agenda && { agenda }), id: uid(), name, color: cor(b.color, CAPAS[4][0]), pattern: Object.hasOwn(ESTAMPAS, b.pattern) ? b.pattern : 'lisa',
       pages: ids, updated, used: numero(b.used, 0, Date.now()) ?? updated, last: Math.round(numero(b.last, 0, ids.length - 1) ?? 0),
     });
   }

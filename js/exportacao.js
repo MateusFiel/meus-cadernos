@@ -1,5 +1,6 @@
 // PDF, PNG e entrega de arquivos (folha de compartilhamento do iPad ou download).
 import { W, H, el } from './base.js';
+import { lugares } from './modelos.js';
 import { desenharFolha } from './tracos.js';
 import { avisar, janela } from './ui.js';
 
@@ -30,7 +31,7 @@ export async function entregar(nome, blob, aoConcluir) {
 function imagem(pg, k) {
   const c = el('canvas', { width: W * k, height: H * k }), x = c.getContext('2d');
   x.scale(k, k);
-  desenharFolha(x, pg);
+  desenharFolha(x, pg, { limpo: true });
   return c;
 }
 const paraBlob = (c, tipo, q) => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('imagem vazia')), tipo, q));
@@ -38,6 +39,13 @@ const paraBlob = (c, tipo, q) => new Promise((ok, no) => c.toBlob(b => b ? ok(b)
 export async function exportarPNG(pg, nome) {
   try { await entregar(nome + '.png', await paraBlob(imagem(pg, 2), 'image/png')); }
   catch (e) { console.error(e); avisar('Não foi possível gerar a imagem.'); }
+}
+
+/** Links entre páginas continuam funcionando no PDF. */
+function linksDoPDF(pg, paginas) {
+  const f = n => n.toFixed(1), kx = 595.28 / W, ky = 841.89 / H;
+  const l = lugares(pg).filter(l => l.para).map(l => [l.r, paginas.findIndex(p => p.id === l.para)]).filter(([, i]) => i >= 0);
+  return l.length ? `/Annots[${l.map(([r, i]) => `<</Type/Annot/Subtype/Link/Border[0 0 0]/Rect[${f(r[0] * kx)} ${f((H - r[3]) * ky)} ${f(r[2] * kx)} ${f((H - r[1]) * ky)}]/Dest[${3 + i * 3} 0 R/Fit]>>`).join('')}]` : '';
 }
 
 /** PDF mínimo: uma imagem JPEG por página A4. */
@@ -53,7 +61,7 @@ export async function montarPDF(paginas, aoAvancar) {
     aoAvancar?.(i + 1);
     const c = imagem(paginas[i], 1.8), n = 3 + i * 3, d = 'q 595.28 0 0 841.89 0 0 cm /I Do Q';
     const j = new Uint8Array(await (await paraBlob(c, 'image/jpeg', .9)).arrayBuffer());
-    obj(n, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</XObject<</I ${n + 1} 0 R>>>>/Contents ${n + 2} 0 R>>`);
+    obj(n, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.28 841.89]/Resources<</XObject<</I ${n + 1} 0 R>>>>/Contents ${n + 2} 0 R${linksDoPDF(paginas[i], paginas)}>>`);
     obj(n + 1, `<</Type/XObject/Subtype/Image/Width ${c.width}/Height ${c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${j.length}>>stream\n`, j, '\nendstream');
     obj(n + 2, `<</Length ${d.length}>>stream\n${d}\nendstream`);
     c.width = c.height = 0;                                               // devolve a memória ao iPad

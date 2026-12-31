@@ -1,5 +1,6 @@
 // Geometria e desenho dos traços e das folhas.
 import { W, H } from './base.js';
+import { desenharPapel, desenharNota, desenharAncora } from './modelos.js';
 
 const formas = new WeakMap();
 const raio = (w, pr) => w * (.22 + .56 * pr);
@@ -77,32 +78,40 @@ export function naFolha(c, fn) {
   c.restore();
 }
 
-/** Folha completa: tela, miniaturas e exportação. `clip` limita a área; `sem` esconde traços. */
-export function desenharFolha(c, pg, { clip, sem } = {}) {
+// O marca-texto fica sempre abaixo da tinta.
+export function tintas(c, tracos) { for (const t of ['hl', 'pen']) for (const s of tracos) if (s.t === t) desenharTraco(c, s); }
+
+/** Folha completa: tela, miniaturas e exportação. `clip` limita a área; `sem` e `semNota` escondem o que está sendo arrastado. */
+export function desenharFolha(c, pg, { clip, sem, semNota, limpo } = {}) {
   naFolha(c, () => {
     c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
-    c.lineWidth = 1.3; c.strokeStyle = '#c3d2ec'; c.fillStyle = '#a9b2c6';
-    c.beginPath();
-    if (pg.kind === 'ruled') {
-      for (let y = 130; y < H - 30; y += 42) { c.moveTo(0, y); c.lineTo(W, y); }
-      c.stroke();
-      c.beginPath(); c.strokeStyle = '#f3a5a7'; c.moveTo(100, 0); c.lineTo(100, H); c.stroke();
-    } else if (pg.kind === 'grid') {
-      for (let y = 27; y < H; y += 34) { c.moveTo(0, y); c.lineTo(W, y); }
-      for (let x = 24; x < W; x += 34) { c.moveTo(x, 0); c.lineTo(x, H); }
-      c.lineWidth = 1; c.stroke();
-    } else if (pg.kind === 'dots') {
-      for (let y = 27; y < H; y += 34) for (let x = 24; x < W; x += 34) c.rect(x - 1.2, y - 1.2, 2.4, 2.4);
-      c.fill();
+    desenharPapel(c, pg, limpo);
+    // Ordem: traços soltos, cada nota com o que foi escrito nela e, por fim, o que passa por cima das notas.
+    const soltos = [], topo = [], nas = new Map((pg.notas || []).map(n => [n.id, []]));
+    for (const s of pg.strokes) {
+      if (sem?.has(s)) continue;
+      if (clip) { const b = forma(s).b; if (b[2] <= clip[0] || b[0] >= clip[2] || b[3] <= clip[1] || b[1] >= clip[3]) continue; }
+      (!s.n ? soltos : nas.get(s.n) || topo).push(s);
     }
-    const visivel = s => {
-      if (!clip) return true;
-      const b = forma(s).b;
-      return b[2] > clip[0] && b[0] < clip[2] && b[3] > clip[1] && b[1] < clip[3];
-    };
-    // O marca-texto fica sempre abaixo da tinta.
-    for (const t of ['hl', 'pen']) for (const s of pg.strokes) if (s.t === t && !sem?.has(s) && visivel(s)) desenharTraco(c, s);
+    tintas(c, soltos);
+    for (const n of pg.notas || []) if (n.id !== semNota) { desenharNota(c, n); tintas(c, nas.get(n.id)); }
+    tintas(c, topo);
+    for (const a of pg.ancoras || []) desenharAncora(c, a);
   });
+}
+
+/** Diz a qual nota o traço pertence: a que cobre quase todo ele, "topo" se só encosta em alguma, ou nenhuma. */
+export function vincular(pg, s) {
+  if (!pg.notas?.length && !s.n) return s;
+  const { n: _, ...solto } = s, total = s.p.length / 3;
+  let encosta = false;
+  for (const nota of [...(pg.notas || [])].reverse()) {
+    let k = 0;
+    for (let i = 0; i < s.p.length; i += 3) if (s.p[i] > nota.x && s.p[i] < nota.x + nota.w && s.p[i + 1] > nota.y && s.p[i + 1] < nota.y + nota.h) k++;
+    if (k / total >= .6) return { ...solto, n: nota.id };
+    encosta ||= k > 0;
+  }
+  return encosta ? { ...solto, n: 'topo' } : solto;
 }
 
 /** Distância de um ponto a um segmento. */

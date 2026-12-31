@@ -2,6 +2,15 @@
 
 Caderno digital para escrever à mão no iPad com Apple Pencil: caneta com pressão, marca-texto, borracha, laço, páginas pautadas, quadriculadas, pontilhadas ou em branco e exportação em PDF e PNG. Funciona sem internet, sem login e sem servidor.
 
+## O que dá para fazer
+
+- **Rabiscar por cima apaga** a escrita. "Desfazer" traz de volta, e dá para desligar nas opções da caneta.
+- **Agenda** com uma folha por dia: tarefas, rotina da manhã, daily, horários e fechamento. As seções são editáveis no calendário, em "Configurar".
+- **Links:** toque no elo ao lado de uma tarefa para criar a página dela, já com nome e caminho de volta. Também funciona com qualquer escrita selecionada pelo laço e com notas adesivas. Os links continuam no PDF.
+- **Modelos de página** para engenharia de dados: tarefa, reunião, incidente, pipeline, de-para, reprocessamento, decisão, revisão da semana e arquitetura.
+- **Figuras:** formas, setas, banco, tabela, fila, bucket e outras. Segurar a caneta parada no fim do traço também endireita linhas, círculos, triângulos e retângulos.
+- **Notas adesivas:** com a opção "Vira texto", o Escrita à Mão do iPad converte a letra no próprio aparelho (Ajustes > Apple Pencil). Com "À mão", a escrita fica presa à nota.
+
 ## Instalar no iPad
 
 1. Abra o endereço do app no **Safari**.

@@ -380,6 +380,190 @@ for (const nome of quais) {
     await p.fim(); await s3.parar();
   });
 
+  /* ---------- Versão 2 ---------- */
+  const vaivem = (x0, y0, x1, y1, n = 9) => Array.from({ length: n * 8 + 1 }, (_, i) => { const k = i / 8, f = k % 1, d = Math.floor(k) % 2 ? 1 - f : f; return [x0 + (x1 - x0) * i / (n * 8), y0 + (y1 - y0) * d]; });
+  const letras = (x, y, n = 6) => Array.from({ length: n }, (_, i) => Array.from({ length: 12 }, (_, j) => [x + i * 24 + 9 * Math.cos(j / 1.8), y + 14 * Math.sin(j / 1.8)]));
+  const tocar = (p, x, y, o) => riscar(p, [[x, y], [x, y]], o);
+  const meio = (p, tipo, k) => p.evaluate(async ([tipo, k]) => { const m = await import('/meus-cadernos/js/editor.js'), { lugares } = await import('/meus-cadernos/js/modelos.js'), r = lugares(m.pagina()).find(l => l.tipo === tipo && (!k || l.k === k)).r; return [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]; }, [tipo, k]);
+  const criarAgenda = async p => { await p.click('#novoTopo'); await p.getByRole('radio', { name: 'Agenda' }).click(); await p.click('#dSalvar'); await p.waitForSelector('#editor:not([hidden])'); await espera(300); };
+  const iso = (n = 0) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+  teste('rabiscar por cima apaga; vizinhos ficam; desfazer volta; dá para desligar', async () => {
+    const p = await abrir();
+    await criar(p);
+    for (const l of [...letras(200, 300), ...letras(420, 300), ...letras(200, 380)]) await riscar(p, l);
+    const antes = await tracos(p); assert.equal(antes.length, 18);
+    await riscar(p, vaivem(185, 280, 335, 322));                           // em pé, avançando
+    assert.deepEqual(await tracos(p), antes.slice(6), 'só a primeira palavra saiu');
+    await p.click('#bDesfazer'); assert.equal((await tracos(p)).length, 19, 'volta a escrita e o rabisco');
+    await p.click('#bDesfazer'); assert.deepEqual(await tracos(p), antes);
+    await riscar(p, vaivem(280, 405, 322, 185, 1).map(([, y], i) => [i, y]).slice(0, 0).concat(Array.from({ length: 73 }, (_, i) => { const k = i / 8, f = k % 1; return [Math.floor(k) % 2 ? 335 - 150 * f : 185 + 150 * f, 360 + i * .55]; })));   // deitado, descendo
+    assert.deepEqual(await tracos(p), antes.slice(0, 12), 'rabisco deitado também apaga');
+    const n = 12;
+    await riscar(p, vaivem(200, 700, 420, 740)); assert.equal((await tracos(p)).length, n + 1, 'no espaço vazio é só um desenho');
+    await riscar(p, vaivem(200, 335, 420, 352, 13)); assert.equal((await tracos(p)).length, n + 2, 'escrever entre as linhas não apaga');
+    await riscar(p, [[190, 300], [340, 300]]); assert.equal((await tracos(p)).length, n + 3, 'riscar com uma linha não apaga');
+    // letra cursiva longa: sai só o pedaço rabiscado; a linha de cima, só esbarrada, fica
+    const cursiva = y => Array.from({ length: 120 }, (_, i) => [150 + i * 5, y + 14 * Math.sin(i / 1.6)]);
+    await riscar(p, cursiva(1000)); await riscar(p, cursiva(1060)); const c0 = await tracos(p);
+    await riscar(p, vaivem(450, 1008, 640, 1085, 11)); const c1 = await tracos(p);
+    assert.deepEqual(c1.slice(0, n + 4), c0.slice(0, n + 4), 'vizinha intacta'); assert.equal(c1.length, n + 6); assert.ok(Math.max(...c1[n + 4].p.filter((_, i) => i % 3 === 0)) < 455);
+    for (let i = 0; i < 4; i++) await p.click('#bDesfazer');
+    await p.click('[data-t=pen]'); await p.getByRole('switch', { name: 'Rabiscar por cima apaga' }).click(); await p.keyboard.press('Escape');
+    await riscar(p, vaivem(405, 280, 555, 322)); assert.equal((await tracos(p)).length, n + 4, 'desligado');
+    await p.fim();
+  });
+
+  teste('agenda: tarefa vira página com link, volta, e índice', async () => {
+    const p = await abrir();
+    await criarAgenda(p);
+    assert.deepEqual(await ed(p, 'const g=m.pagina();return [g.kind,g.data]'), ['dia', iso()]);
+    const caixa = await meio(p, 'marca', 't0'), elo = await meio(p, 'link', 't0');
+    for (const l of letras(100, caixa[1], 8)) await riscar(p, l);
+    await tocar(p, ...elo); await p.waitForSelector('#dlgPagina[open]');
+    assert.ok(await p.isVisible('#pLetra')); assert.ok(await p.isEnabled('#pCriar'));
+    await p.getByRole('radio', { name: 'Incidente' }).click(); await p.click('#pCriar'); await espera(300);
+    let g = await ed(p, 'return {...m.pagina(), strokes:m.pagina().strokes.length}');
+    assert.deepEqual([g.kind, g.strokes], ['incidente', 8], 'a letra virou o título'); assert.ok(g.origem.p);
+    assert.equal((await tracos(p)).every(s => s.p.every((v, i) => i % 3 !== 1 || (v > 30 && v < 112))), true);
+    await tocar(p, ...await meio(p, 'pagina')); assert.equal(await ed(p, 'return m.pagina().kind'), 'dia', 'voltar');
+    assert.equal((await tracos(p)).length, 8, 'o toque não deixou ponto');
+    await tocar(p, ...elo); assert.equal(await ed(p, 'return m.pagina().id'), g.id, 'link abre a página');
+    await tocar(p, ...await meio(p, 'pagina'));
+    // sem escrita na linha, exige um nome
+    await tocar(p, ...await meio(p, 'link', 't3')); await p.waitForSelector('#dlgPagina[open]'); assert.ok(await p.isDisabled('#pCriar'));
+    await p.fill('#pNome', 'Migrar tabela de vendas'); await p.click('#pCriar'); await espera(300);
+    assert.equal(await p.textContent('#pos'), '3 de 3');
+    await p.click('#bPaginas'); await espera(300); await p.getByRole('radio', { name: 'Índice' }).click();
+    assert.equal(await p.locator('.linha').count(), 3); assert.equal(await p.locator('.linha canvas').count(), 1);
+    await p.fill('#buscaPagina', 'migrár'); assert.equal(await p.locator('.linha').count(), 1);
+    // página ligada excluída: o toque avisa e tira o link
+    await p.fill('#buscaPagina', ''); await p.getByRole('radio', { name: 'Folhas' }).click();
+    await p.getByLabel('Opções da página 2').click(); await p.getByRole('menuitem', { name: 'Excluir página' }).click(); await p.click('#fecharPainel'); await espera(300);
+    await ed(p, 'm.ir(0)'); await espera(250); await tocar(p, ...elo); assert.match(await p.textContent('#toast'), /foi excluída/); assert.deepEqual(Object.keys(await ed(p, 'return m.pagina().links')), ['t3']);
+    await p.fim();
+  });
+
+  teste('agenda: marcar com toque ou tique, trazer pendentes, calendário e dias vazios', async () => {
+    const p = await abrir();
+    await criarAgenda(p);
+    await ed(p, `const a=await import('/meus-cadernos/js/agenda.js');a.irParaDia('${iso(-3)}')`); await espera(250);
+    for (const k of ['t0', 't1', 't2']) { const [, y] = await meio(p, 'marca', k); for (const l of letras(100, y, 3)) await riscar(p, l); }
+    const [x, y] = await meio(p, 'marca', 't1');
+    await riscar(p, [[x - 8, y], [x - 2, y + 8], [x + 12, y - 12]]);
+    assert.deepEqual(await ed(p, 'return m.pagina().marcas'), { t1: 1 }, 'tique marca'); assert.equal((await tracos(p)).length, 9);
+    await tocar(p, ...await meio(p, 'marca', 'r0')); await tocar(p, ...await meio(p, 'marca', 'r1')); await tocar(p, ...await meio(p, 'marca', 'r1'));
+    assert.deepEqual(await ed(p, 'return m.pagina().marcas'), { t1: 1, r0: 1 });
+    await p.click('#bDesfazer'); assert.deepEqual(await ed(p, 'return m.pagina().marcas'), { t1: 1, r0: 1, r1: 1 }); await p.click('#bRefazer');
+    await tocar(p, ...await meio(p, 'amanha')); assert.equal(await ed(p, 'return m.pagina().data'), iso(-2));
+    await p.click('#bCalendario'); await p.getByRole('button', { name: 'Hoje', exact: true }).click(); await espera(250);
+    assert.deepEqual(await ed(p, 'return ed.pages.map(x=>x.data)'), [iso(-3), iso()], 'o dia vazio sumiu');
+    await tocar(p, ...await meio(p, 'trazer'));
+    assert.equal((await tracos(p)).length, 6, 'só as duas não feitas'); assert.match(await p.textContent('#toast'), /2 tarefas trazidas/);
+    assert.deepEqual(await ed(p, 'return ed.pages[0].marcas'), { t0: 2, t1: 1, t2: 2, r0: 1 });
+    await tocar(p, ...await meio(p, 'trazer')); assert.match(await p.textContent('#toast'), /Nenhuma tarefa pendente/);
+    await p.click('#bCalendario'); await p.getByRole('button', { name: 'Configurar' }).click(); await p.fill('#aRotina', 'Ver o Airflow\nVer custos'); await p.uncheck('#aDaily'); await p.click('#aSalvar');
+    assert.deepEqual(await ed(p, 'return ed.pages.map(x=>x.modelo.rotina.length)'), [7, 2], 'o passado não muda');
+    // toque de dedo também marca; palma seguida da caneta, não
+    await espera(600); await tocar(p, ...await meio(p, 'marca', 'r0'), { por: 'touch', id: 2 }); await espera(250);
+    assert.deepEqual(await ed(p, 'return m.pagina().marcas'), { r0: 1 });
+    await tocar(p, ...await meio(p, 'marca', 'r1'), { por: 'touch', id: 2 }); await riscar(p, letras(100, 1300, 1)[0]); await espera(250);
+    assert.deepEqual(await ed(p, 'return m.pagina().marcas'), { r0: 1 });
+    // em outro dia, reabre em hoje
+    await espera(500); await ed(p, 'm.ir(0)'); await espera(600); await voltar(p);
+    await p.evaluate(async () => { const a = await import('/meus-cadernos/js/armazenamento.js'), [b] = await a.lerCadernos(); b.used = b.updated = Date.now() - 2 * 864e5; await a.gravar({ books: [b] }); });
+    await p.reload(); await p.waitForSelector('[data-estado=pronta]'); await p.getByLabel('Abrir Agenda').click(); await p.waitForSelector('#editor:not([hidden])'); await espera(300);
+    assert.equal(await ed(p, 'return m.pagina().data'), iso());
+    await p.fim();
+  });
+
+  teste('figuras: todas desenham; segurar parado reconhece círculo, retângulo e triângulo', async () => {
+    const p = await abrir();
+    await criar(p);
+    await p.click('[data-t=fig]'); await p.click('[data-t=fig]');
+    const nomes = await p.locator('.figuras button').evaluateAll(b => b.map(x => x.getAttribute('aria-label')));
+    assert.equal(nomes.length, 20);
+    for (const [i, n] of nomes.entries()) {
+      if (i) await p.click('[data-t=fig]');
+      await p.getByRole('radio', { name: n, exact: true }).click(); await p.keyboard.press('Escape');
+      const x = 120 + (i % 4) * 210, y = 160 + Math.floor(i / 4) * 200;
+      await riscar(p, [[x, y], [x + 60, y + 60], [x + 150, y + 110]]);
+    }
+    let t = await tracos(p); assert.equal(t.length, 20);
+    t.forEach((s, i) => { const x = 120 + (i % 4) * 210, y = 160 + Math.floor(i / 4) * 200; assert.ok(s.p.every((v, j) => Number.isFinite(v) && (j % 3 || (v >= x - 16 && v <= x + 166)) && (j % 3 !== 1 || (v >= y - 16 && v <= y + 126))), nomes[i]); });
+    await tocar(p, 500, 1300); assert.equal((await tracos(p)).length, 21, 'toque cria no tamanho padrão');
+    await p.click('#prox'); await espera(300); await p.click('[data-t=pen]');
+    const segurar = async pts => { await ponto(p, 'pointerdown', ...pts[0]); for (const q of pts.slice(1)) await ponto(p, 'pointermove', ...q); await espera(720); await ponto(p, 'pointerup', ...pts.at(-1)); };
+    const lados = (...v) => v.slice(1).flatMap((b, i) => Array.from({ length: 10 }, (_, j) => [v[i][0] + (b[0] - v[i][0]) * j / 10 + Math.sin(j) * 3, v[i][1] + (b[1] - v[i][1]) * j / 10 + Math.cos(j) * 3]));
+    await segurar(Array.from({ length: 40 }, (_, i) => [300 + 100 * Math.cos(i / 6.4) + Math.sin(i) * 3, 300 + 90 * Math.sin(i / 6.4)]));
+    await segurar(lados([200, 500], [420, 505], [415, 650], [205, 645], [200, 505])); await segurar(lados([300, 800], [420, 960], [180, 955], [300, 805]));
+    t = await tracos(p);
+    const cantos = s => { let c = 0; for (let i = 3; i < s.p.length; i += 3) if (s.p[i] === s.p[i - 3] && s.p[i + 1] === s.p[i - 2]) c++; return c; };
+    assert.deepEqual(t.map(cantos), [0, 5, 4], 'elipse, retângulo, triângulo');
+    await p.fim();
+  });
+
+  teste('notas: texto, escrita presa que se move junto, cor, página ligada e exclusão', async () => {
+    const p = await abrir();
+    await criar(p);
+    await riscar(p, onda(300, 500, 12)); await p.click('[data-t=nota]'); await tocar(p, 400, 500);
+    assert.ok(await p.isVisible('#textoNota'));
+    await p.fill('#textoNota', 'Revisar partição de vendas\nfalar com a Ana');
+    await ponto(p, 'pointerdown', 700, 1100, { id: 9, por: 'touch' }); assert.ok(await p.isVisible('#textoNota'), 'a palma não fecha o texto'); await ponto(p, 'pointercancel', 700, 1100, { id: 9, por: 'touch' });
+    await p.click('#notaPronta'); await p.click('#bDesfazer'); assert.equal((await ed(p, 'return m.pagina().notas'))[0].texto, ''); await p.click('#bRefazer');
+    await p.click('[data-t=pen]'); await riscar(p, onda(320, 560, 8, 10)); await riscar(p, onda(150, 560, 14));
+    let t = await tracos(p); const [n0] = await ed(p, 'return m.pagina().notas');
+    assert.deepEqual(t.map(s => s.n), [undefined, n0.id, 'topo']);
+    await p.click('[data-t=nota]'); await riscar(p, [[400, 450], [450, 500], [500, 650]]);
+    const [n1] = await ed(p, 'return m.pagina().notas'), t2 = await tracos(p);
+    assert.deepEqual([n1.x - n0.x, n1.y - n0.y], [100, 200]); assert.equal(Math.round(t2[1].p[0] - t[1].p[0]), 100); assert.deepEqual(t2[0], t[0]); assert.deepEqual(t2[2], t[2]);
+    await p.click('#nCor'); await p.getByRole('radio', { name: 'Nota azul' }).click(); assert.equal((await ed(p, 'return m.pagina().notas'))[0].cor, '#BFE3FF');
+    await p.click('#nPagina'); assert.equal(await p.inputValue('#pNome'), 'Revisar partição de vendas'); await p.click('#pCriar'); await espera(300);
+    assert.equal(await ed(p, 'return m.pagina().titulo'), 'Revisar partição de vendas');
+    await tocar(p, ...await meio(p, 'pagina')); await p.click('[data-t=pen]'); await tocar(p, ...await meio(p, 'pagina')); assert.equal(await p.textContent('#pos'), '2 de 2', 'o elo da nota abre a página');
+    await ed(p, 'm.ir(0)'); await espera(700); await tocar(p, 450, 650, { por: 'touch', id: 2 }); await espera(250); assert.ok(await p.isVisible('#barraNota'), 'dedo seleciona a nota');
+    await p.click('#nExcluir'); assert.deepEqual([(await tracos(p)).length, (await ed(p, 'return m.pagina().notas')).length], [2, 0]);
+    await p.click('#bDesfazer'); assert.equal((await tracos(p)).length, 3);
+    await p.fim();
+  });
+
+  teste('laço: redimensionar e transformar a escrita em link', async () => {
+    const p = await abrir();
+    await criar(p);
+    await riscar(p, onda(300, 400, 10)); await p.click('[data-t=las]');
+    await riscar(p, [[250, 330], [500, 330], [500, 470], [250, 470], [250, 335]]);
+    const b = await ed(p, 'return m.caixa()'), [s0] = await tracos(p);
+    await riscar(p, [[b[2], b[3]], [b[2] + 60, b[3] + 20], [b[2] * 2 - b[0] - 16, b[3] * 2 - b[1] - 16]]);
+    const [s1] = await tracos(p), larg = s => { const x = s.p.filter((_, i) => i % 3 === 0); return Math.max(...x) - Math.min(...x); };
+    assert.ok(Math.abs(larg(s1) / larg(s0) - 2) < .15, 'dobrou: ' + larg(s1) / larg(s0)); assert.ok(s1.w > s0.w * 1.8);
+    await p.click('#sPagina'); await p.fill('#pNome', 'Detalhes'); await p.click('#pCriar'); await espera(300);
+    await tocar(p, ...await meio(p, 'pagina')); await p.click('[data-t=pen]'); await tocar(p, ...await meio(p, 'pagina'));
+    assert.equal(await ed(p, 'return m.pagina().titulo'), 'Detalhes'); await ed(p, 'm.ir(0)');
+    const c = await baixar(p, () => opcoes(p, 'Caderno em PDF'), 'links.pdf'), pdf = (await fs.readFile(c.f)).toString('latin1');
+    assert.equal(pdf.split('/Subtype/Link').length - 1, 2, 'ida e volta também no PDF'); assert.match(pdf, /\/Dest\[6 0 R\/Fit\]/);
+    await p.fim();
+  });
+
+  teste('adicionar agenda a um caderno; modelos; backup da versão 2 mantém links e filtra o resto', async () => {
+    const p = await abrir();
+    await criar(p, 'Projeto'); await riscar(p, onda(200, 300));
+    await opcoes(p, 'Adicionar agenda ao caderno'); await espera(300);
+    assert.deepEqual(await ed(p, 'return ed.pages.map(x=>x.kind)'), ['ruled', 'dia']);
+    await tocar(p, ...await meio(p, 'marca', 'r2')); await tocar(p, ...await meio(p, 'link', 't1')); await p.fill('#pNome', 'Ligada'); await p.click('#pCriar'); await espera(300);
+    await p.click('[data-t=nota]'); await tocar(p, 500, 900); await p.fill('#textoNota', '<b>oi</b>'); await p.click('#notaPronta');
+    await p.click('#bMais'); assert.equal(await p.locator('#pop .previa').count(), 9); await p.getByRole('radio', { name: 'De-para' }).click(); await espera(300);
+    await voltar(p); assert.ok(await p.isVisible('.selo'));
+    const d = await baixar(p, () => p.click('#bkSalvar'), 'v2.json'), j = JSON.parse(await fs.readFile(d.f, 'utf8'));
+    j.pages.push({ id: 'mau', kind: 'dia', data: '2026-02-31', strokes: [], links: { __proto__: 'x', t0: 'nada', 'x y': 'mau' }, marcas: { t0: 7 }, notas: [{ id: '<x>', x: 1 }, { id: 'ok', x: 1e9, cor: 'url(x)', texto: 5, l: 'nada' }], ancoras: [{ l: 'nada', b: [] }], origem: { p: 'nada' }, titulo: { a: 1 } });
+    j.books[0].pages.push('mau'); await fs.writeFile(d.f, JSON.stringify(j));
+    await p.setInputFiles('#arquivo', d.f); await p.waitForFunction(() => document.querySelectorAll('.etiqueta').length === 2);
+    const k = await banco(p), c = k.b.find(b => b.name === 'Projeto (cópia)'), pg = c.pages.map(id => k.p.find(x => x.id === id));
+    assert.deepEqual(pg.map(x => x.kind), ['ruled', 'dia', 'tarefa', 'mapa', 'ruled']); assert.equal(c.agenda.rotina.length, 7);
+    assert.equal(pg[1].links.t1, pg[2].id); assert.equal(pg[2].origem.p, pg[1].id); assert.deepEqual(pg[1].marcas, { r2: 1 }); assert.equal(pg[2].notas[0].texto, '<b>oi</b>');
+    const { id, ...mau } = pg[4]; assert.deepEqual(mau, { kind: 'ruled', strokes: [], notas: [{ id: 'ok', x: 1000, y: 100, w: 250, h: 210, cor: '#FFE98A', texto: '' }] });
+    await p.fim();
+  });
+
   await Promise.all(vagas);
   await nav.close(); await srv.parar();
 }

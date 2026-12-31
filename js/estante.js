@@ -1,8 +1,9 @@
 // Estante: grade de cadernos, busca, criação, edição, exclusão e backup.
-import { CAPAS, ESTAMPAS, $, el, icone, uid, plural, quando, diasDesde } from './base.js';
+import { CAPAS, ESTAMPAS, $, el, icone, uid, plural, quando, diasDesde, hoje, paraISO } from './base.js';
 import { gravar, apagarCaderno, local, marcarMudanca } from './armazenamento.js';
 import { abrirCaderno, ed, fecharCaderno } from './editor.js';
 import { salvarBackup, restaurarBackup, ultimoBackup, precisaLembrar, adiarLembrete } from './backup.js';
+import { agendaPadrao, irParaDia } from './agenda.js';
 import { tiposDeFolha } from './paginas.js';
 import { avisar, escolha, menu } from './ui.js';
 
@@ -16,7 +17,8 @@ export function definirLivros(lista) { livros = lista; }
 /* ---------- Capas ---------- */
 export const capa = (b, tag = 'span', props = {}) => el(tag, { className: 'capa', '--c': b.color, ...props },
   el('span', { className: 'estampa ' + (Object.hasOwn(ESTAMPAS, b.pattern || '') ? b.pattern : 'lisa') }),
-  el('span', { className: 'etiqueta' }, el('b', { textContent: b.name || 'Sem nome' })));
+  el('span', { className: 'etiqueta' }, el('b', { textContent: b.name || 'Sem nome' })),
+  b.agenda ? el('span', { className: 'selo' }, icone('calendario')) : null);
 
 function cartaoCaderno(b) {
   const c = capa(b, 'button', { 'aria-label': 'Abrir ' + b.name, onclick() { abrir(b, c.getBoundingClientRect()); } });
@@ -28,7 +30,11 @@ function cartaoCaderno(b) {
 }
 
 export async function abrir(b, origem) {
-  try { await abrirCaderno(b, origem); }
+  const outroDia = b.agenda && paraISO(new Date(usoDe(b))) !== hoje();
+  try {
+    await abrirCaderno(b, origem);
+    if (outroDia) irParaDia(hoje());                                       // a agenda abre no dia de hoje; no mesmo dia, continua onde estava
+  }
   catch (e) { console.error(e); avisar('Não foi possível abrir este caderno. Tente de novo.'); }
 }
 
@@ -71,9 +77,15 @@ function mostrarBackup() {
 /* ---------- Criar, editar e excluir ---------- */
 const dlg = $('dlg');
 let editado = null, rascunho = {};
+const nomePadrao = () => rascunho.agenda && !editado ? 'Agenda' : 'Sem nome';
 
 function desenharDialogo() {
-  const previa = capa({ ...rascunho, name: $('dNome').value.trim() || 'Sem nome' });
+  if (!editado) $('dQual').replaceChildren(escolha('O que criar', 'segmentos', [{ valor: false, nome: 'Caderno' }, { valor: true, nome: 'Agenda' }], !!rascunho.agenda, v => { rascunho.agenda = v ? agendaPadrao() : null; desenharDialogo(); }));
+  $('dQual').hidden = !!editado;
+  $('dTiposBloco').hidden = !!editado || !!rascunho.agenda;
+  $('dAgendaBloco').hidden = !!editado || !rascunho.agenda;
+  $('dNome').placeholder = rascunho.agenda ? 'Agenda' : 'Ex.: Matemática';
+  const previa = capa({ ...rascunho, name: $('dNome').value.trim() || nomePadrao() });
   $('dPrevia').replaceChildren(previa);
   const cores = CAPAS.map(([valor, nome]) => ({ valor, nome: 'Capa ' + nome, conteudo: [], '--c': valor }));
   if (editado && !CAPAS.some(([c]) => c === editado.color)) cores.push({ valor: editado.color, nome: 'Capa original', conteudo: [], '--c': editado.color });
@@ -85,22 +97,21 @@ function desenharDialogo() {
 }
 export function editar(b = null) {
   editado = b;
-  rascunho = b ? { color: b.color, pattern: b.pattern || 'lisa' } : { color: CAPAS[(livros.length + 4) % CAPAS.length][0], pattern: Object.keys(ESTAMPAS)[livros.length % 4], kind: 'ruled' };
+  rascunho = b ? { color: b.color, pattern: b.pattern || 'lisa', agenda: b.agenda } : { color: CAPAS[(livros.length + 4) % CAPAS.length][0], pattern: Object.keys(ESTAMPAS)[livros.length % 4], kind: 'ruled' };
   $('dTitulo').textContent = b ? 'Nome e capa' : 'Novo caderno';
   $('dNome').value = b?.name || '';
-  $('dTiposBloco').hidden = !!b;
   $('dSalvar').textContent = b ? 'Salvar' : 'Criar';
   desenharDialogo();
   dlg.showModal();
   dlg.scrollTop = 0;
   if (!b) $('dNome').focus();
 }
-$('dNome').oninput = () => { $('dPrevia').querySelector('b').textContent = $('dNome').value.trim() || 'Sem nome'; };
+$('dNome').oninput = () => { $('dPrevia').querySelector('b').textContent = $('dNome').value.trim() || nomePadrao(); };
 $('dNome').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('dSalvar').click(); } };
 $('dCancelar').onclick = () => dlg.close();
 $('dSalvar').onclick = async () => {
   if (!dlg.open) return;
-  const name = $('dNome').value.trim() || 'Sem nome', { color, pattern, kind } = rascunho;
+  const name = $('dNome').value.trim() || nomePadrao(), { color, pattern, kind, agenda } = rascunho;
   dlg.close();
   try {
     if (editado) {
@@ -110,8 +121,8 @@ $('dSalvar').onclick = async () => {
       if (ed.book) $('nome').textContent = name; else mostrar();
       return;
     }
-    const agora = Date.now(), p = { id: uid(), kind, strokes: [] };
-    const b = { id: uid(), name, color, pattern, pages: [p.id], updated: agora, used: agora, last: 0 };
+    const agora = Date.now(), p = agenda ? { id: uid(), kind: 'dia', data: hoje(), modelo: structuredClone(agenda), strokes: [] } : { id: uid(), kind, strokes: [] };
+    const b = { ...(agenda && { agenda }), id: uid(), name, color, pattern, pages: [p.id], updated: agora, used: agora, last: 0 };
     await gravar({ pages: [p], books: [b] });
     livros.push(b);
     if (!local.ler('inicio')) local.gravar('inicio', agora);

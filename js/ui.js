@@ -72,7 +72,7 @@ addEventListener('pointerdown', e => {
   ancoraFechada = ancora?.contains(e.target) ? ancora : null; fechouEm = performance.now(); eventoFecho = e;
   fecharPop();
 }, true);
-addEventListener('resize', fecharPop);
+addEventListener('resize', () => { if (!$('pop').contains(document.activeElement) || !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) fecharPop(); });
 addEventListener('keydown', e => {
   const p = $('pop');
   if (p.hidden) return;
