@@ -1,0 +1,32 @@
+# Meus Cadernos
+
+Caderno digital para escrever à mão no iPad com Apple Pencil: caneta com pressão, marca-texto, borracha, laço, páginas pautadas, quadriculadas, pontilhadas ou em branco e exportação em PDF e PNG. Funciona sem internet, sem login e sem servidor.
+
+## Instalar no iPad
+
+1. Abra o endereço do app no **Safari**.
+2. Toque em **Compartilhar > Adicionar à Tela de Início**.
+3. Use sempre pelo ícone. Os cadernos criados no Safari e os do ícone podem ficar separados.
+
+## Seus dados
+
+Os cadernos ficam **só no aparelho**. Nada é enviado para a internet, e apagar os dados do Safari ou remover o app pode apagar os cadernos. Use **Salvar backup** de vez em quando e guarde o arquivo no app Arquivos. **Restaurar backup** adiciona os cadernos como cópias, sem substituir nada.
+
+## Publicar uma atualização
+
+1. Mude a `VERSAO` em `sw.js`. Sem isso o iPad continua com a versão antiga. Arquivos novos também entram na lista `ARQUIVOS`.
+2. Envie para a branch `main`. O GitHub Pages publica em cerca de um minuto.
+3. O app mostra "Atualização disponível" e só troca de versão quando você toca em **Atualizar**.
+
+## Testar no computador
+
+HTML, CSS e JavaScript puros, sem etapa de build. O Playwright é usado só nos testes.
+
+```
+cd testes
+npm install
+npx playwright install webkit chromium
+npm test                # testes em WebKit e Chromium
+node capturas.mjs       # telas em test-results/telas
+node servidor.mjs 8080  # abre em http://127.0.0.1:8080/meus-cadernos/
+```

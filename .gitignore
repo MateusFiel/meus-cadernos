@@ -1,0 +1,8 @@
+cadernos-backup-*.json
+*backup*.json
+*.pdf
+referencia/
+node_modules/
+test-results/
+.DS_Store
+.env*

@@ -1,0 +1,7 @@
+{
+  "name": "meus-cadernos-testes",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node testar.mjs" },
+  "devDependencies": { "playwright": "^1.49.0" }
+}

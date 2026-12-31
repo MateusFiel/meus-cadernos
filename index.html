@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Meus Cadernos</title>
+<meta name="description" content="Caderno digital para escrever à mão no iPad com Apple Pencil. Tudo fica no seu aparelho.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111114" media="(prefers-color-scheme: dark)">
+<meta name="referrer" content="no-referrer">
+<meta name="format-detection" content="telephone=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cadernos">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+<link rel="stylesheet" href="./css/app.css">
+<script type="module" src="./js/app.js"></script>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true"><defs>
+<symbol id="i-voltar" viewBox="0 0 24 24"><path d="M14.500 5.500L8 12l6.500 6.500"/></symbol>
+<symbol id="i-avancar" viewBox="0 0 24 24"><path d="M9.500 5.500L16 12l-6.500 6.500"/></symbol>
+<symbol id="i-desfazer" viewBox="0 0 24 24"><path d="M8.500 5L4 9.500 8.500 14"/><path d="M4.500 9.500H14a5 5 0 010 10h-3.500"/></symbol>
+<symbol id="i-refazer" viewBox="0 0 24 24"><path d="M15.500 5L20 9.500 15.500 14"/><path d="M19.500 9.500H10a5 5 0 000 10h3.500"/></symbol>
+<symbol id="i-caneta" viewBox="0 0 24 24"><path d="M4.500 19.500l1.200-4.700L16 4.500a2.100 2.100 0 013 0l.5.5a2.100 2.100 0 010 3L9.200 18.300z"/><path d="M14 6.500l3.500 3.500"/></symbol>
+<symbol id="i-marca" viewBox="0 0 24 24"><path d="M8.500 13.500l8-9 4 4-9 8z"/><path d="M8.500 13.500l-2 3.500 1.500 1.500 3.500-2"/><path d="M6.500 17L4 19.500h3.500"/><path d="M12 20.500h8"/></symbol>
+<symbol id="i-borracha" viewBox="0 0 24 24"><path d="M8.500 19.500L4 15a2 2 0 010-2.800l7.700-7.700a2 2 0 012.800 0l5 5a2 2 0 010 2.800l-7.200 7.200z"/><path d="M8 8.200l7.800 7.800"/><path d="M12 19.500h8"/></symbol>
+<symbol id="i-laco" viewBox="0 0 24 24"><path stroke-dasharray="2.600 3.200" d="M12 4.500c4.800 0 8.500 2.400 8.500 5.700s-3.700 5.800-8.500 5.800-8.500-2.500-8.500-5.800S7.200 4.500 12 4.500z"/><path d="M8 15.500c-1.800.8-1.600 3.500.5 4.500"/></symbol>
+<symbol id="i-dedo" viewBox="0 0 24 24"><path d="M9 13.500V6a1.700 1.700 0 013.400 0v5l4.700 1a2.400 2.400 0 011.900 2.600l-.4 3.200a3.400 3.400 0 01-3.400 2.900h-3c-1.300 0-2.400-.6-3.100-1.600l-3.400-4.700a1.500 1.500 0 012.300-1.900z"/></symbol>
+<symbol id="i-paginas" viewBox="0 0 24 24"><rect x="4" y="4" width="6.800" height="6.800" rx="1.800"/><rect x="13.200" y="4" width="6.800" height="6.800" rx="1.800"/><rect x="4" y="13.200" width="6.800" height="6.800" rx="1.800"/><rect x="13.200" y="13.200" width="6.800" height="6.800" rx="1.800"/></symbol>
+<symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5.500v13M5.500 12h13"/></symbol>
+<symbol id="i-opcoes" viewBox="0 0 24 24"><path stroke-width="3" d="M5.500 12h.01M12 12h.01M18.500 12h.01"/></symbol>
+<symbol id="i-cima" viewBox="0 0 24 24"><path d="M12 19V5.500M6 11.500l6-6 6 6"/></symbol>
+<symbol id="i-baixo" viewBox="0 0 24 24"><path d="M12 5v13.500M6 12.500l6 6 6-6"/></symbol>
+<symbol id="i-copiar" viewBox="0 0 24 24"><rect x="8.500" y="8.500" width="11" height="11" rx="2.500"/><path d="M5.500 15.500a1.500 1.500 0 01-1-1.400V7a2.500 2.500 0 012.500-2.500h7a1.500 1.500 0 011.400 1"/></symbol>
+<symbol id="i-lixeira" viewBox="0 0 24 24"><path d="M4.500 7h15M9.500 7V5.500a1 1 0 011-1h3a1 1 0 011 1V7M6.500 7l.8 11a1.600 1.600 0 001.600 1.500h6.200a1.600 1.600 0 001.600-1.500l.8-11M10.300 11v4.500M13.700 11v4.500"/></symbol>
+<symbol id="i-lapis" viewBox="0 0 24 24"><path d="M5 19l1-4L15.500 5.500a1.800 1.800 0 012.500 0l.5.5a1.800 1.800 0 010 2.500L9 18z"/><path d="M13 19.500h6.500"/></symbol>
+<symbol id="i-gota" viewBox="0 0 24 24"><path d="M12 4s6 6 6 10a6 6 0 01-12 0c0-4 6-10 6-10z"/></symbol>
+<symbol id="i-buscar" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M15.500 15.500L20 20"/></symbol>
+<symbol id="i-fechar" viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></symbol>
+<symbol id="i-alca" viewBox="0 0 24 24"><path d="M6 9.500h12M6 14.500h12"/></symbol>
+<symbol id="i-pdf" viewBox="0 0 24 24"><path d="M12 14.500V4M8 8l4-4 4 4"/><path d="M8 11H6.500a1.500 1.500 0 00-1.500 1.500v6A1.500 1.500 0 006.500 20h11a1.500 1.500 0 001.500-1.500v-6a1.500 1.500 0 00-1.500-1.500H16"/></symbol>
+<symbol id="i-imagem" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2.500"/><circle cx="9" cy="10" r="1.500"/><path d="M4.500 17l4.500-4 3 2.500 3.500-3.500 4 4"/></symbol>
+<symbol id="i-folha" viewBox="0 0 24 24"><rect x="5.500" y="4" width="13" height="16" rx="2"/><path d="M8.500 9h7M8.500 12h7M8.500 15h7"/></symbol>
+<symbol id="i-limpar" viewBox="0 0 24 24"><path d="M6 20h11a1.500 1.500 0 001.500-1.500V9l-5-5h-6A1.500 1.500 0 006 5.500z"/><path d="M13.500 4v5h5M10 12.500l4.500 4.500M14.500 12.500L10 17"/></symbol>
+<symbol id="i-barra" viewBox="0 0 24 24"><rect x="4" y="4.500" width="16" height="15" rx="2.500"/><rect x="7.500" y="14" width="9" height="2.500" rx="1.250"/></symbol>
+<symbol id="i-caderno" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="2.500"/><path d="M8.500 4v16M12 8.500h4"/></symbol>
+<symbol id="i-alerta" viewBox="0 0 24 24"><path d="M12 4.500l8.500 14.500h-17z"/><path d="M12 10v4M12 16.500h.01"/></symbol>
+<symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/></symbol>
+</defs></svg>
+
+<!-- Só aparece se o código não carregar (prévia do app Arquivos, por exemplo) -->
+<section id="semCodigo"><h2>O app não abriu</h2><p>Abra pelo endereço que começa com https, no Safari. Se já fez isso, recarregue a página. Seus cadernos não foram apagados.</p></section>
+
+<main id="estante">
+  <header id="topo">
+    <h1>Meus Cadernos</h1>
+    <label id="campoBusca"><svg class="i" aria-hidden="true"><use href="#i-buscar"/></svg><input id="busca" type="search" placeholder="Buscar" aria-label="Buscar caderno por nome" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label>
+    <button id="novoTopo" class="principal" aria-label="Novo caderno"><svg class="i" aria-hidden="true"><use href="#i-mais"/></svg><span>Novo caderno</span></button>
+  </header>
+  <div id="avisos">
+    <section id="dica" class="faixa" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-pdf"/></svg>
+      <div><b>Instale no iPad: Compartilhar &gt; Adicionar à Tela de Início</b><p>Faça isso antes de começar. Os cadernos criados aqui no Safari e os do ícone podem ficar separados; para levar de um para o outro, use o backup.</p></div>
+      <button id="dicaFechar" class="redondo" aria-label="Fechar dica"><svg class="i" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+    </section>
+    <section id="lembrete" class="faixa" hidden>
+      <svg class="i" aria-hidden="true"><use href="#i-relogio"/></svg>
+      <div><p id="lembreteTexto"></p></div>
+      <button id="lembreteSalvar" class="suave">Salvar backup</button>
+      <button id="lembreteFechar" class="redondo" aria-label="Lembrar depois"><svg class="i" aria-hidden="true"><use href="#i-fechar"/></svg></button>
+    </section>
+  </div>
+  <div id="conteudo"></div>
+  <footer>
+    <div class="acoes"><button id="bkSalvar" class="suave">Salvar backup</button><button id="bkRestaurar" class="suave">Restaurar backup</button></div>
+    <p><span id="ultimoBackup"></span> Os cadernos ficam só neste aparelho.</p>
+    <input id="arquivo" type="file" accept=".json,application/json" aria-label="Arquivo de backup" hidden>
+  </footer>
+</main>
+
+<main id="editor" hidden>
+  <div id="palco" aria-label="Folha do caderno"><div id="cena"><div id="folha"></div><canvas id="base"></canvas><canvas id="viva"></canvas></div></div>
+
+  <header id="cabeca">
+    <button id="voltar" aria-label="Voltar aos cadernos"><svg class="i" aria-hidden="true"><use href="#i-voltar"/></svg></button>
+    <div id="titulo"><b id="nome"></b><small id="salvo" role="status">Salvo</small></div>
+    <button id="bDesfazer" aria-label="Desfazer"><svg class="i" aria-hidden="true"><use href="#i-desfazer"/></svg></button>
+    <button id="bRefazer" aria-label="Refazer"><svg class="i" aria-hidden="true"><use href="#i-refazer"/></svg></button>
+    <i class="risca"></i>
+    <button id="bMais" aria-label="Nova página"><svg class="i" aria-hidden="true"><use href="#i-mais"/></svg></button>
+    <button id="bPaginas" aria-label="Páginas" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-paginas"/></svg></button>
+    <button id="bOpcoes" aria-label="Mais opções"><svg class="i" aria-hidden="true"><use href="#i-opcoes"/></svg></button>
+  </header>
+
+  <div id="barra" class="pilula" role="toolbar" aria-label="Ferramentas">
+    <button data-t="pen"><svg class="i" aria-hidden="true"><use href="#i-caneta"/></svg></button>
+    <button data-t="hl"><svg class="i" aria-hidden="true"><use href="#i-marca"/></svg></button>
+    <button data-t="era"><svg class="i" aria-hidden="true"><use href="#i-borracha"/></svg></button>
+    <button data-t="las"><svg class="i" aria-hidden="true"><use href="#i-laco"/></svg></button>
+    <i class="risca"></i>
+    <button id="bDedo" aria-label="Desenhar com o dedo"><svg class="i" aria-hidden="true"><use href="#i-dedo"/></svg></button>
+  </div>
+
+  <div id="nav" class="pilula">
+    <button id="ant" aria-label="Página anterior"><svg class="i" aria-hidden="true"><use href="#i-voltar"/></svg></button>
+    <span id="pos"></span>
+    <button id="prox" aria-label="Próxima página"><svg class="i" aria-hidden="true"><use id="proxI" href="#i-avancar"/></svg></button>
+    <i class="risca"></i>
+    <button id="zoom" title="Ajustar à largura ou mostrar a folha inteira" aria-label="Ajustar zoom">100%</button>
+  </div>
+
+  <div id="selecao" class="pilula" hidden>
+    <button id="sDuplicar"><svg class="i" aria-hidden="true"><use href="#i-copiar"/></svg>Duplicar</button>
+    <button id="sCor"><svg class="i" aria-hidden="true"><use href="#i-gota"/></svg>Cor</button>
+    <button id="sExcluir" class="perigo"><svg class="i" aria-hidden="true"><use href="#i-lixeira"/></svg>Excluir</button>
+  </div>
+
+  <aside id="painel" aria-label="Páginas" hidden>
+    <header><div><b>Páginas</b><small id="nPaginas"></small></div><button id="fecharPainel" class="redondo" aria-label="Fechar painel"><svg class="i" aria-hidden="true"><use href="#i-fechar"/></svg></button></header>
+    <div id="miniaturas" role="list"></div>
+  </aside>
+</main>
+
+<dialog id="dlg" aria-labelledby="dTitulo">
+  <h2 id="dTitulo"></h2>
+  <div class="colunas">
+    <div id="dPrevia" aria-hidden="true"></div>
+    <div class="campos">
+      <label for="dNome">Nome</label>
+      <input id="dNome" maxlength="60" autocomplete="off" placeholder="Ex.: Matemática" enterkeyhint="done">
+      <h3>Cor da capa</h3><div id="dCores"></div>
+      <h3>Estampa</h3><div id="dEstampas"></div>
+      <div id="dTiposBloco"><h3>Primeira página</h3><div id="dTipos"></div></div>
+    </div>
+  </div>
+  <div class="fim"><button id="dCancelar">Cancelar</button><button id="dSalvar" class="principal">Salvar</button></div>
+</dialog>
+<dialog id="mensagem" aria-labelledby="mTitulo"></dialog>
+
+<div id="pop" hidden></div>
+<div id="flutuantes"><div id="toast" role="status" hidden></div></div>
+</body>
+</html>

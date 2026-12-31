@@ -1,0 +1,387 @@
+// Testes do app em WebKit (motor do Safari) e Chromium.  Uso: npm test -- [webkit|chromium] [parte do nome do teste]
+import * as pw from 'playwright';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { servir, RAIZ } from './servidor.mjs';
+
+const args = process.argv.slice(2), motores = ['webkit', 'chromium'];
+const quais = args.some(a => motores.includes(a)) ? args.filter(a => motores.includes(a)) : motores;
+const filtro = args.find(a => !motores.includes(a));
+const dir = path.join(RAIZ, 'test-results');
+await fs.mkdir(dir, { recursive: true });
+const PRE = () => { Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true }); };
+const espera = ms => new Promise(ok => setTimeout(ok, ms));
+let falhas = 0;
+
+for (const nome of quais) {
+  const nav = await pw[nome].launch();
+  const srv = await servir();
+  console.log(`\n== ${nome} ${nav.version()} ==`);
+
+  async function abrir({ pre = [PRE], url = srv.url, tolerar = false, ...op } = {}) {
+    const ctx = await nav.newContext({ viewport: { width: 820, height: 1180 }, deviceScaleFactor: 2, hasTouch: true, locale: 'pt-BR', acceptDownloads: true, ...op });
+    for (const f of pre) await ctx.addInitScript(f);
+    const p = await ctx.newPage();
+    p.erros = [];
+    p.on('pageerror', e => p.erros.push('pageerror: ' + e.message));
+    p.on('console', m => { if (m.type() === 'error') p.erros.push('console: ' + m.text()); });
+    p.on('request', r => { if (!r.url().startsWith(url) && !/^(blob|data):/.test(r.url())) p.erros.push('pedido externo: ' + r.url()); });
+    await p.goto(url);
+    p.fim = async () => { if (!tolerar) assert.deepEqual(p.erros, []); await ctx.close(); };
+    return p;
+  }
+  const criar = async (p, titulo = 'Caderno A') => {
+    await p.click('#novoTopo'); await p.fill('#dNome', titulo); await p.click('#dSalvar');
+    await p.waitForSelector('#editor:not([hidden])'); await espera(300);
+  };
+  const voltar = async p => { await p.click('#voltar'); await p.waitForSelector('#estante:not([hidden])'); };
+  const ed = (p, corpo, arg) => p.evaluate(`(async()=>{const m=await import('/meus-cadernos/js/editor.js'),ed=m.ed,arg=${JSON.stringify(arg ?? null)};${corpo}})()`);
+  const tracos = p => ed(p, 'return m.pagina().strokes');
+  const banco = p => p.evaluate(async () => { const m = await import('/meus-cadernos/js/armazenamento.js'), b = await m.lerCadernos(); return { b, p: await m.lerPaginas(b.flatMap(x => x.pages)) }; });
+  /** Dispara um evento de ponteiro em coordenadas da folha (0-1000 x 0-1414) ou, com `tela`, em px. */
+  const ponto = (p, tipo, x, y, o = {}) => ed(p, `
+    const s=document.getElementById('palco'),r=s.getBoundingClientRect(),v=ed.view,o=arg.o;
+    const X=o.tela?arg.x:arg.x*v.s+v.x+r.left,Y=o.tela?arg.y:arg.y*v.s+v.y+r.top;
+    s.dispatchEvent(new PointerEvent(arg.tipo,{bubbles:true,cancelable:true,pointerId:o.id||7,pointerType:o.por||'pen',pressure:o.pr??.5,clientX:X,clientY:Y,buttons:arg.tipo==='pointerup'?0:1,button:arg.tipo==='pointermove'?-1:0,isPrimary:true}))`, { tipo, x, y, o });
+  const riscar = async (p, pts, o = {}) => {
+    const n = pts.length;
+    await ponto(p, 'pointerdown', ...pts[0], { pr: .2, ...o });
+    for (let i = 1; i < n; i++) await ponto(p, 'pointermove', ...pts[i], { pr: .2 + .7 * i / n, ...o });
+    await ponto(p, 'pointerup', ...pts[n - 1], { pr: 0, ...o });
+  };
+  const onda = (x, y, n = 20, passo = 15) => Array.from({ length: n }, (_, i) => [x + i * passo, y + Math.sin(i / 2) * 20]);
+  const opcoes = (p, item) => p.click('#bOpcoes').then(() => p.getByRole('menuitem', { name: item, exact: true }).click());
+  const baixar = async (p, fn, arq) => { const [d] = await Promise.all([p.waitForEvent('download'), fn()]); const f = path.join(dir, `${nome}-${arq || d.suggestedFilename()}`); await d.saveAs(f); return { nome: d.suggestedFilename(), f }; };
+  const vagas = Array.from({ length: 3 }, () => Promise.resolve());      // até 3 testes ao mesmo tempo, cada um no seu contexto
+  const teste = (t, fn) => { if (filtro && !t.includes(filtro)) return; const i = proxima++ % 3; vagas[i] = vagas[i].then(() => executar(t, fn)); };
+  let proxima = 0;
+  const executar = async (t, fn) => { try { await fn(); console.log('  ok    ' + t); } catch (e) { falhas++; console.log('  FALHA ' + t + '\n        ' + String(e.stack).split('\n').slice(0, 6).join('\n        ')); } };
+
+  teste('criar caderno, escrever com caneta e pressão, recarregar e manter', async () => {
+    const p = await abrir();
+    await criar(p, 'Matemática');
+    await riscar(p, onda(200, 300));
+    const [s] = await tracos(p), pr = s.p.filter((_, i) => i % 3 === 2);
+    assert.equal(s.t, 'pen'); assert.ok(pr.at(-1) > pr[0] + .3, 'a pressão varia');
+    assert.equal(await p.textContent('#salvo'), 'Salvando…');
+    await p.waitForFunction(() => document.getElementById('salvo').textContent === 'Salvo');
+    const azul = await ed(p, `const v=ed.view,k=ed.dpr,c=document.getElementById('base').getContext('2d'),q=m.pagina().strokes[0].p;return [...c.getImageData((q[15]*v.s+v.x)*k,(q[16]*v.s+v.y)*k,1,1).data]`);
+    assert.ok(azul[2] > 150 && azul[0] < 90, 'tinta visível: ' + azul);
+    await p.reload(); await p.waitForSelector('#editor:not([hidden])');
+    assert.equal(await p.textContent('#nome'), 'Matemática');
+    assert.deepEqual(await tracos(p), [s]);
+    await p.fim();
+  });
+
+  teste('palma antes e durante a caneta; dedo só move', async () => {
+    const p = await abrir();
+    await criar(p);
+    await riscar(p, onda(200, 200)); await espera(300);
+    const vista = () => ed(p, 'return {...ed.view}');
+    const v0 = await vista();
+    await ponto(p, 'pointerdown', 500, 900, { id: 2, por: 'touch', tela: true });
+    await ponto(p, 'pointermove', 500, 870, { id: 2, por: 'touch', tela: true });
+    assert.notDeepEqual(await vista(), v0, 'a palma moveu a folha');
+    await ponto(p, 'pointerdown', 200, 500);
+    assert.deepEqual(await vista(), v0, 'movimento da palma desfeito');
+    await ponto(p, 'pointermove', 480, 700, { id: 2, por: 'touch', tela: true });
+    await ponto(p, 'pointerdown', 300, 800, { id: 3, por: 'touch', tela: true });
+    for (let i = 1; i < 10; i++) { await ponto(p, 'pointermove', 200 + i * 20, 500); await ponto(p, 'pointermove', 300, 800 - i * 20, { id: 3, por: 'touch', tela: true }); }
+    await ponto(p, 'pointerup', 380, 500);
+    await ponto(p, 'pointermove', 300, 500, { id: 3, por: 'touch', tela: true });
+    assert.deepEqual(await vista(), v0); assert.equal((await tracos(p)).length, 2);
+    // palma que encosta, move e solta logo antes da caneta
+    await espera(300);
+    await ponto(p, 'pointerdown', 500, 900, { id: 4, por: 'touch', tela: true });
+    await ponto(p, 'pointermove', 500, 850, { id: 4, por: 'touch', tela: true });
+    await ponto(p, 'pointerup', 500, 850, { id: 4, por: 'touch', tela: true });
+    await ponto(p, 'pointerdown', 200, 600);
+    assert.deepEqual(await vista(), v0, 'movimento logo antes desfeito');
+    await ponto(p, 'pointerup', 200, 600);
+    await p.fim();
+  });
+
+  teste('dedo desenha antes da caneta; pinça, limites de zoom e deslizar de página', async () => {
+    const p = await abrir(), T = { por: 'touch', tela: true };
+    await criar(p);
+    await riscar(p, onda(200, 300), { por: 'touch', id: 2 });
+    assert.equal((await tracos(p)).length, 1, 'dedo desenha');
+    await riscar(p, onda(200, 500)); await espera(300);                    // caneta detectada
+    await riscar(p, onda(200, 700), { por: 'touch', id: 2 });
+    assert.equal((await tracos(p)).length, 2, 'dedo não desenha mais');
+    const pinca = async (d0, d1) => {
+      await ponto(p, 'pointerdown', 400 - d0, 600, { ...T, id: 2 }); await ponto(p, 'pointerdown', 400 + d0, 600, { ...T, id: 3 });
+      await ponto(p, 'pointermove', 400 - d1, 600, { ...T, id: 2 }); await ponto(p, 'pointermove', 400 + d1, 600, { ...T, id: 3 });
+      await ponto(p, 'pointerup', 400 - d1, 600, { ...T, id: 2 }); await ponto(p, 'pointerup', 400 + d1, 600, { ...T, id: 3 });
+    };
+    await pinca(20, 390); assert.equal(await ed(p, 'return ed.view.s'), 6);
+    await pinca(390, 5); assert.equal(await ed(p, 'return ed.view.s'), .25);
+    await p.click('#zoom'); await p.click('#prox'); await espera(800);
+    assert.equal(await p.textContent('#pos'), '2 de 2');
+    const deslizar = async (a, b) => { await ponto(p, 'pointerdown', a, 600, { ...T, id: 5 }); await ponto(p, 'pointermove', b, 604, { ...T, id: 5 }); await ponto(p, 'pointerup', b, 604, { ...T, id: 5 }); };
+    await deslizar(200, 400); assert.equal(await p.textContent('#pos'), '1 de 2');
+    await deslizar(400, 200); assert.equal(await p.textContent('#pos'), '2 de 2');
+    await p.fim();
+  });
+
+  teste('desfazer e refazer, com mais de 100 passos', async () => {
+    const p = await abrir();
+    await criar(p);
+    for (let i = 0; i < 120; i++) await riscar(p, [[100 + i * 5, 300], [104 + i * 5, 340]]);
+    for (let i = 0; i < 110; i++) await p.evaluate(() => document.getElementById('bDesfazer').click());
+    assert.equal((await tracos(p)).length, 10);
+    for (let i = 0; i < 5; i++) await p.click('#bRefazer');
+    assert.equal((await tracos(p)).length, 15);
+    await p.fim();
+  });
+
+  teste('segurar parado 600ms vira linha reta', async () => {
+    const p = await abrir();
+    await criar(p);
+    const pts = onda(200, 400);
+    await ponto(p, 'pointerdown', ...pts[0]);
+    for (const q of pts.slice(1)) await ponto(p, 'pointermove', ...q);
+    await espera(750); await ponto(p, 'pointerup', ...pts.at(-1));
+    const reta = (await tracos(p))[0].p, [x0, y0] = reta, [x1, y1] = reta.slice(-3);
+    for (let i = 0; i < reta.length; i += 3) assert.ok(Math.abs((y1 - y0) * reta[i] - (x1 - x0) * reta[i + 1] + x1 * y0 - y1 * x0) / Math.hypot(x1 - x0, y1 - y0) < .2);
+    await riscar(p, onda(200, 600)); assert.ok(new Set((await tracos(p))[1].p.filter((_, i) => i % 3 === 1)).size > 8, 'sem pausa continua curvo');
+    await p.fim();
+  });
+
+  teste('borracha: só onde passa e traço inteiro; marca-texto abaixo da tinta', async () => {
+    const p = await abrir();
+    await criar(p);
+    await riscar(p, [[100, 300], [300, 300], [500, 300], [700, 300]]);
+    await p.click('[data-t=hl]'); await riscar(p, [[100, 300], [400, 300], [700, 300]]);
+    assert.deepEqual((await tracos(p)).map(s => s.t), ['pen', 'hl']);
+    const cor = await ed(p, `const v=ed.view,k=ed.dpr;return [...document.getElementById('base').getContext('2d').getImageData((300*v.s+v.x)*k,(300*v.s+v.y)*k,1,1).data]`);
+    assert.ok(cor[2] > cor[0], 'a tinta fica por cima: ' + cor);
+    await p.click('#bDesfazer');
+    await p.click('[data-t=era]'); await p.click('[data-t=era]');           // segundo toque abre as opções
+    await p.getByRole('radio', { name: 'Só onde passa' }).click(); await p.keyboard.press('Escape');
+    await riscar(p, [[400, 250], [400, 350]]);
+    assert.equal((await tracos(p)).length, 2, 'dividiu o traço');
+    await p.click('#bDesfazer'); assert.equal((await tracos(p)).length, 1);
+    await p.click('[data-t=era]'); await p.getByRole('radio', { name: 'Traço inteiro' }).click(); await p.keyboard.press('Escape');
+    await riscar(p, [[400, 250], [400, 350]]);
+    assert.equal((await tracos(p)).length, 0);
+    await p.fim();
+  });
+
+  teste('laço: mover, duplicar, recolorir e excluir', async () => {
+    const p = await abrir();
+    await criar(p);
+    await riscar(p, onda(300, 400, 10)); await riscar(p, onda(300, 900, 10));
+    await p.click('[data-t=las]');
+    const volta = [[250, 330], [500, 330], [500, 470], [250, 470], [250, 335]];
+    await riscar(p, volta);
+    const antes = await tracos(p);
+    await riscar(p, [[350, 400], [400, 450], [450, 500]]);
+    let t = await tracos(p);
+    assert.ok(Math.abs(t[0].p[0] - antes[0].p[0] - 100) < 1 && Math.abs(t[0].p[1] - antes[0].p[1] - 100) < 1, 'moveu');
+    assert.deepEqual(t[1], antes[1]);
+    await p.click('#sDuplicar'); assert.equal((await tracos(p)).length, 3);
+    await p.click('#sCor'); await p.getByRole('radio', { name: 'Cor vermelho' }).click();
+    assert.equal((await tracos(p))[2].c, '#E5383B');
+    await p.click('#sExcluir'); t = await tracos(p);
+    assert.equal(t.length, 2);
+    await p.click('#bDesfazer'); assert.equal((await tracos(p)).length, 3);
+    await p.fim();
+  });
+
+  teste('cor, cor personalizada, espessura; toque que fecha o painel não risca', async () => {
+    const p = await abrir();
+    await criar(p);
+    await p.click('[data-t=pen]');
+    await p.getByRole('radio', { name: 'Cor verde' }).click(); await p.getByRole('radio', { name: 'Grossa' }).click();
+    await riscar(p, [[300, 1000], [300, 1000]]);
+    assert.ok(await p.isHidden('#pop')); assert.equal((await tracos(p)).length, 0);
+    await riscar(p, onda(200, 300));
+    assert.deepEqual((await tracos(p)).map(s => [s.c, s.w]), [['#1F9D55', 9]]);
+    await p.click('[data-t=pen]');
+    await p.evaluate(() => { const i = document.querySelector('.outra input'); i.value = '#123456'; i.dispatchEvent(new Event('change', { bubbles: true })); });
+    await p.keyboard.press('Escape'); await riscar(p, onda(200, 500));
+    assert.equal((await tracos(p))[1].c, '#123456');
+    await p.fim();
+  });
+
+  teste('páginas: tipos, adicionar, arrastar, duplicar, excluir e desfazer', async () => {
+    const p = await abrir();
+    await criar(p);
+    await riscar(p, onda(200, 300));
+    const add = async (onde, tipo) => { await p.click('#bMais'); await p.getByRole('radio', { name: onde }).click(); await p.getByRole('radio', { name: tipo }).click(); await espera(250); };
+    await add('No fim', 'Quadriculada'); await add('No fim', 'Pontilhada'); await p.click('#ant'); await p.click('#ant'); await add('Depois desta', 'Em branco');
+    const tipos = () => ed(p, 'return ed.pages.map(x=>x.kind)');
+    assert.deepEqual(await tipos(), ['ruled', 'blank', 'grid', 'dots']);
+    assert.equal(await p.textContent('#pos'), '2 de 4');
+    await p.click('#bPaginas'); await espera(400);
+    const a = await p.locator('.mini .alca').nth(0).boundingBox(), passo = await p.evaluate(() => { const m = document.querySelectorAll('.mini'); return m[1].offsetTop - m[0].offsetTop; });
+    await p.mouse.move(a.x + 20, a.y + 20); await p.mouse.down(); await p.mouse.move(a.x + 20, a.y + 80, { steps: 4 }); await p.mouse.move(a.x + 20, a.y + 20 + passo, { steps: 6 }); await p.mouse.up();
+    assert.deepEqual(await tipos(), ['blank', 'ruled', 'grid', 'dots']);
+    assert.equal(await p.textContent('#pos'), '1 de 4', 'continua na mesma página');
+    await p.getByLabel('Opções da página 2').click(); await p.getByRole('menuitem', { name: 'Duplicar' }).click();
+    assert.deepEqual(await tipos(), ['blank', 'ruled', 'ruled', 'grid', 'dots']); assert.equal((await tracos(p)).length, 1);
+    await p.getByLabel('Opções da página 1').click(); await p.getByRole('menuitem', { name: 'Excluir página' }).click();
+    assert.equal((await tipos()).length, 4);
+    await p.click('#toast button'); assert.deepEqual(await tipos(), ['blank', 'ruled', 'ruled', 'grid', 'dots']);
+    await opcoes(p, 'Trocar tipo da página'); await p.getByRole('radio', { name: 'Pontilhada' }).click();
+    assert.equal((await tipos())[0], 'dots');
+    await p.getByLabel('Ir para a página 2').click(); await opcoes(p, 'Limpar página'); assert.equal((await tracos(p)).length, 0);
+    await p.click('#toast button'); assert.equal((await tracos(p)).length, 1);
+    await espera(600); await p.reload(); await p.waitForSelector('#editor:not([hidden])');
+    assert.deepEqual(await tipos(), ['dots', 'ruled', 'ruled', 'grid', 'dots']); assert.equal(await p.textContent('#pos'), '2 de 5');
+    await p.fim();
+  });
+
+  teste('estante: renomear, capa, busca sem acento, ordem, excluir e desfazer', async () => {
+    const p = await abrir();
+    await criar(p, 'Física'); await voltar(p); await criar(p, 'História'); await voltar(p);
+    const nomes = () => p.locator('.caderno .etiqueta b').allTextContents();
+    assert.deepEqual(await nomes(), ['História', 'Física']);
+    await p.getByLabel('Abrir Física').click(); await p.waitForSelector('#editor:not([hidden])'); await voltar(p);
+    assert.deepEqual(await nomes(), ['Física', 'História'], 'mais recente primeiro');
+    await p.fill('#busca', 'historia'); assert.deepEqual(await nomes(), ['História']);
+    await p.fill('#busca', 'zzz'); assert.match(await p.textContent('#conteudo'), /Nenhum caderno/); await p.fill('#busca', '');
+    await p.getByLabel('Opções de Física').click(); await p.getByRole('menuitem', { name: 'Nome e capa' }).click();
+    await p.fill('#dNome', '<img src=x onerror=alert(1)>'); await p.getByRole('radio', { name: 'Capa rosa' }).click(); await p.getByRole('radio', { name: 'Ondas' }).click(); await p.click('#dSalvar');
+    await p.waitForFunction(() => document.querySelector('.etiqueta b').textContent.startsWith('<img'));
+    const b = (await banco(p)).b.find(x => x.name.startsWith('<')); assert.deepEqual([b.color, b.pattern], ['#F45B9A', 'ondas']);
+    await p.getByLabel('Opções de História').click(); await p.getByRole('menuitem', { name: 'Excluir caderno' }).click(); await p.waitForSelector('#toast button');
+    assert.equal((await nomes()).length, 1);
+    await p.click('#toast button'); await p.waitForFunction(() => document.querySelectorAll('.caderno .etiqueta').length === 2);
+    assert.equal((await banco(p)).p.filter(Boolean).length, 2);
+    await p.fim();
+  });
+
+  teste('backup e restauração como cópia', async () => {
+    const p = await abrir();
+    await criar(p, 'Química'); await riscar(p, onda(200, 300)); await voltar(p);
+    assert.match(await p.textContent('#ultimoBackup'), /Nenhum backup/);
+    const d = await baixar(p, () => p.click('#bkSalvar'), 'copia.json'), h = new Date();
+    assert.equal(d.nome, `cadernos-backup-${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}.json`);
+    const j = JSON.parse(await fs.readFile(d.f, 'utf8'));
+    assert.equal(j.app, 'cadernos'); assert.equal(j.v, 1); assert.equal(j.pages[0].strokes.length, 1);
+    await p.waitForFunction(() => /Último backup: hoje/.test(document.getElementById('ultimoBackup').textContent));
+    await p.setInputFiles('#arquivo', d.f); await p.waitForFunction(() => document.querySelectorAll('.etiqueta').length === 2);
+    const k = await banco(p);
+    assert.deepEqual(k.b.map(b => b.name).sort(), ['Química', 'Química (cópia)']);
+    assert.equal(new Set(k.b.flatMap(b => b.pages)).size, 2); assert.deepEqual(k.p[0].strokes, k.p[1].strokes);
+    await p.fim();
+  });
+
+  teste('importar backup do protótipo; arquivo inválido é recusado', async () => {
+    const p = await abrir();
+    const velho = { app: 'cadernos', v: 1, books: [
+      { id: 'b1', name: '<b>Aula</b>', color: '#e5383b', pages: ['p1', 'p2', 'p3', 'p4', 'sumiu'], updated: 1700000000000, last: 2 },
+      { id: 'b2', name: 'Ruim', color: 'red;background:url(//x)', pages: ['p5'], updated: 'x' }, { id: 'b3', name: 'Sem páginas', pages: [] }],
+      pages: [...['ruled', 'blank', 'grid', 'dots'].map((kind, i) => ({ id: 'p' + (i + 1), kind, strokes: [{ t: 'pen', c: '#1f3fd1', w: 4.5, p: [100, 100, .5, 200, 200, .7] }, { t: 'hl', c: '#ffd400', w: 28, p: [100, 100, .5] }] })),
+        { id: 'p5', kind: 'constructor', strokes: [{ t: 'x', p: [1, 2, 3] }, { t: 'pen', c: 'url(x)', w: 1e9, p: [1, 'a', 3, 5, 6, 9] }, null] }] };
+    const mandar = c => p.setInputFiles('#arquivo', { name: 'b.json', mimeType: 'application/json', buffer: Buffer.from(c) });
+    await mandar(JSON.stringify(velho)); await p.waitForFunction(() => document.querySelectorAll('.etiqueta').length === 2);
+    const k = await banco(p), a = k.b.find(b => b.name === '<b>Aula</b>'), r = k.b.find(b => b.name === 'Ruim');
+    assert.deepEqual([a.color, a.last, a.updated, a.pages.length], ['#e5383b', 2, 1700000000000, 4]);
+    assert.deepEqual(k.p.filter(x => a.pages.includes(x.id)).map(x => x.kind), ['ruled', 'blank', 'grid', 'dots']);
+    assert.deepEqual(k.p.find(x => x.id === a.pages[0]).strokes, velho.pages[0].strokes);
+    assert.equal(r.color, '#2F5BFF'); assert.deepEqual(k.p.find(x => x.id === r.pages[0]), { id: r.pages[0], kind: 'blank', strokes: [{ t: 'pen', c: '#17181C', w: 200, p: [5, 6, 1] }] });
+    assert.equal(await p.locator('.etiqueta b b').count(), 0);
+    assert.deepEqual(p.erros, []);
+    for (const ruim of ['nada', '{"app":"outro"}', '{"app":"cadernos","books":[],"pages":[]}']) { await mandar(ruim); await p.waitForFunction(() => /não é um backup/.test(document.getElementById('toast').textContent)); await p.evaluate(() => { document.getElementById('toast').textContent = ''; }); }
+    assert.equal((await banco(p)).b.length, 2);
+    p.erros = []; await p.fim();
+  });
+
+  teste('exportar PDF do caderno, PDF e PNG da página', async () => {
+    const p = await abrir();
+    await criar(p, 'Prova: 1/2'); await riscar(p, onda(200, 300)); await p.click('#prox');
+    const c = await baixar(p, () => opcoes(p, 'Caderno em PDF'), 'caderno.pdf'), u = await baixar(p, () => opcoes(p, 'Esta página em PDF'), 'pagina.pdf'), i = await baixar(p, () => opcoes(p, 'Esta página em imagem'), 'pagina.png');
+    assert.equal(c.nome, 'Prova 1 2.pdf');
+    for (const [f, n] of [[c.f, 2], [u.f, 1]]) {
+      const b = (await fs.readFile(f)).toString('latin1');
+      assert.ok(b.startsWith('%PDF-1.4') && b.endsWith('%%EOF')); assert.ok(b.includes(`/Count ${n}/`)); assert.equal(b.split('/MediaBox[0 0 595.28 841.89]').length - 1, n);
+      const x = +b.match(/startxref\n(\d+)/)[1]; assert.equal(b.slice(x, x + 4), 'xref');
+      for (const m of b.slice(x).matchAll(/(\d{10}) 00000 n/g)) assert.match(b.slice(+m[1], +m[1] + 12), /^\d+ 0 obj/);
+    }
+    const png = await fs.readFile(i.f); assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [2000, 2828]);
+    await p.fim();
+  });
+
+  teste('compartilhar: sucesso, cancelamento e toque expirado', async () => {
+    const p = await abrir({ pre: [() => {
+      window.envios = []; window.modo = 'ok';
+      Object.defineProperty(navigator, 'canShare', { value: d => !!d.files, configurable: true });
+      Object.defineProperty(navigator, 'share', { configurable: true, value: async d => { if (window.modo !== 'ok') { const n = window.modo; window.modo = 'ok'; throw new DOMException('x', n); } window.envios.push(d.files[0].name); } });
+    }] });
+    await criar(p); await voltar(p);
+    await p.evaluate(() => { window.modo = 'AbortError'; }); await p.click('#bkSalvar'); await espera(200);
+    assert.match(await p.textContent('#ultimoBackup'), /Nenhum/, 'cancelar não conta como backup');
+    await p.evaluate(() => { window.modo = 'NotAllowedError'; }); await p.click('#bkSalvar'); await p.click('#mensagem .principal');
+    await p.waitForFunction(() => window.envios.length === 1 && /hoje/.test(document.getElementById('ultimoBackup').textContent));
+    await p.fim();
+  });
+
+  teste('banco travado ou com erro avisa; falha ao salvar é mostrada e se recupera', async () => {
+    let p = await abrir({ tolerar: true, pre: [PRE, () => { const o = IDBFactory.prototype.open; let n = 0; IDBFactory.prototype.open = function (...a) { return n++ ? o.apply(this, a) : {}; }; }] });
+    await p.waitForSelector('[data-estado=erro]', { timeout: 6000 });
+    assert.match(await p.textContent('#conteudo'), /Não foi possível abrir/); assert.ok(await p.isHidden('#novoTopo'));
+    await p.click('#conteudo .principal'); await p.waitForSelector('[data-estado=pronta]'); await p.fim();
+    p = await abrir({ tolerar: true, pre: [PRE, () => { const o = IDBDatabase.prototype.transaction; IDBDatabase.prototype.transaction = function (l, m) { if (window.quebrado && m === 'readwrite') throw new DOMException('x', 'UnknownError'); return o.apply(this, arguments); }; }] });
+    await criar(p); await p.evaluate(() => { window.quebrado = true; }); await riscar(p, onda(200, 300));
+    await p.waitForSelector('#falha'); assert.match(await p.textContent('#salvo'), /Não foi possível/);
+    await p.click('#voltar'); await espera(300); assert.ok(await p.isVisible('#editor'), 'não fecha sem salvar');
+    await baixar(p, () => p.click('#falha button:nth-of-type(2)'), 'emergencia.json');
+    await p.evaluate(() => { window.quebrado = false; }); await p.click('#falha button:nth-of-type(1)');
+    await p.waitForFunction(() => document.getElementById('salvo').textContent === 'Salvo' && !document.getElementById('falha'));
+    assert.equal((await banco(p)).p[0].strokes.length, 1);
+    await p.fim();
+  });
+
+  teste('salva ao sair, sem esperar os 350ms', async () => {
+    const p = await abrir();
+    await criar(p); await espera(500); await riscar(p, onda(200, 300));
+    await p.evaluate(() => dispatchEvent(new Event('pagehide'))); await espera(60);
+    assert.equal((await banco(p)).p[0].strokes.length, 1);
+    await p.fim();
+  });
+
+  teste('dica de instalação, lembrete de backup e aviso de dados sumidos', async () => {
+    const p = await abrir({ userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1' });
+    await p.waitForSelector('#dica:not([hidden])'); await p.click('#dicaFechar');
+    await criar(p); await voltar(p); assert.ok(await p.isHidden('#lembrete'));
+    await p.evaluate(() => localStorage.setItem('meus-cadernos:backup', Date.now() - 9 * 864e5));
+    await p.reload(); await p.waitForSelector('#lembrete:not([hidden])'); assert.ok(await p.isHidden('#dica'));
+    assert.match(await p.textContent('#lembrete'), /há 9 dias/);
+    assert.deepEqual(await p.evaluate(() => Object.keys(localStorage).filter(k => !k.startsWith('meus-cadernos:'))), []);
+    assert.deepEqual(await p.evaluate(async () => (await indexedDB.databases()).map(d => d.name)), ['meus-cadernos-app']);
+    await p.evaluate(async () => { const m = await import('/meus-cadernos/js/armazenamento.js'); for (const b of await m.lerCadernos()) await m.apagarCaderno(b.id); });
+    await p.reload(); await p.waitForFunction(() => /não estão aqui/.test(document.getElementById('conteudo').textContent));
+    await p.fim();
+  });
+
+  const temSW = await (async () => { const p = await abrir(); const r = await p.evaluate(() => 'serviceWorker' in navigator); await p.fim(); return r; })();
+  if (!temSW) console.log('  --    sem service worker nesta compilação do ' + nome + ': uso sem internet testado só no outro navegador');
+  else teste('abre sem internet (servidor desligado) e oferece atualização sem recarregar sozinho', async () => {
+    let versao = null;
+    const s2 = await servir(0, (arq, c) => versao && arq === 'sw.js' ? Buffer.from(c.toString().replace(/VERSAO = '[^']+'/, `VERSAO = '${versao}'`)) : c), porta = s2.porta;
+    const p = await abrir({ url: s2.url, tolerar: true });
+    await p.evaluate(() => navigator.serviceWorker.ready); await criar(p); await riscar(p, onda(200, 300)); await espera(600);
+    await s2.parar();
+    await p.reload(); await p.waitForSelector('#editor:not([hidden])'); assert.equal((await tracos(p)).length, 1);
+    assert.deepEqual(p.erros.filter(e => e.startsWith('pageerror')), []);
+    versao = '9.9.9';
+    const s3 = await servir(porta, (arq, c) => arq === 'sw.js' ? Buffer.from(c.toString().replace(/VERSAO = '[^']+'/, `VERSAO = '${versao}'`)) : c);
+    await p.evaluate(async () => { window.marca = 1; await (await navigator.serviceWorker.getRegistration()).update(); });
+    await p.waitForSelector('#atualizacao'); await espera(800);
+    assert.equal(await p.evaluate(() => window.marca), 1, 'não recarregou sozinho');
+    await riscar(p, onda(200, 500));
+    await Promise.all([p.waitForEvent('load'), p.click('#atualizacao button')]);
+    await p.waitForSelector('#editor:not([hidden])'); assert.equal((await tracos(p)).length, 2);
+    assert.deepEqual(await p.evaluate(() => caches.keys()), ['meus-cadernos-app-9.9.9']);
+    await p.fim(); await s3.parar();
+  });
+
+  await Promise.all(vagas);
+  await nav.close(); await srv.parar();
+}
+console.log(falhas ? `\n${falhas} falha(s)` : '\nTudo certo');
+process.exit(falhas ? 1 : 0);
